@@ -1,0 +1,130 @@
+{
+  "overall": {
+    "n_episodes": 256,
+    "success_rate": 0.92578125,
+    "n_success": 237,
+    "n_failed": 19,
+    "failed_main_diag": 10,
+    "failed_anti_diag": 9,
+    "success_main_diag": 106,
+    "success_anti_diag": 131
+  },
+  "anti_diag_success": {
+    "n_episodes": 131,
+    "task": {
+      "steps": {
+        "n": 131,
+        "median": 13.0,
+        "mean_w": 15.473282442748092,
+        "p25": 7.0,
+        "p75": 21.0,
+        "p95": 39.0,
+        "iqr": 14.0
+      },
+      "moves": {
+        "n": 131,
+        "median": 13.0,
+        "mean_w": 13.908396946564885,
+        "p25": 7.0,
+        "p75": 19.0,
+        "p95": 32.0,
+        "iqr": 12.0
+      },
+      "n_outliers_2x_median": 23
+    },
+    "identity_cycling": {
+      "run_length_distribution": {
+        "1": 68,
+        "3": 63,
+        "4": 394
+      },
+      "identity_rate": {
+        "n": 131,
+        "median": 0.75,
+        "mean_w": 0.6124030655519205,
+        "p25": 0.5,
+        "p75": 0.8,
+        "p95": 0.8819444444444444,
+        "iqr": 0.30000000000000004
+      },
+      "net_effective_moves": {
+        "n": 131,
+        "median": 1.0,
+        "mean_w": 1.9618320610687023,
+        "p25": 1.0,
+        "p75": 3.0,
+        "p95": 3.0,
+        "iqr": 2.0
+      },
+      "unique_operators_tried": {
+        "n": 131,
+        "median": 4.0,
+        "mean_w": 3.885496183206107,
+        "p25": 2.0,
+        "p75": 5.0,
+        "p95": 8.0,
+        "iqr": 3.0
+      },
+      "identity_cycles": {
+        "n": 131,
+        "median": 3.0,
+        "mean_w": 2.980916030534351,
+        "p25": 1.0,
+        "p75": 4.0,
+        "p95": 7.5,
+        "iqr": 3.0
+      },
+      "perfect_cycling_episodes": 111,
+      "perfect_cycling_pct": 84.7328244274809,
+      "corr_cycles_vs_unique_ops": 0.9777393154474886
+    },
+    "noop_phases": {
+      "episodes_with_noop": 38,
+      "episodes_without_noop": 93,
+      "noop_before_productive_pct": 100.0,
+      "noop_length": {
+        "n": 38,
+        "median": 4.0,
+        "mean_w": 5.473684210526316,
+        "p25": 4.0,
+        "p75": 8.0,
+        "p95": 8.0,
+        "iqr": 4.0
+      },
+      "identity_cycles_before_noop": {
+        "n": 38,
+        "median": 3.0,
+        "mean_w": 4.026315789473684,
+        "p25": 3.0,
+        "p75": 6.0,
+        "p95": 6.0,
+        "iqr": 3.0
+      },
+      "identity_cycles_after_noop": {
+        "n": 38,
+        "median": 1.0,
+        "mean_w": 1.2894736842105263,
+        "p25": 0.0,
+        "p75": 2.0,
+        "p95": 4.0,
+        "iqr": 2.0
+      }
+    }
+  },
+  "meta": {
+    "checkpoint": "checkpoints/agent_95000.pt",
+    "iteration": 95000,
+    "episodes": 256,
+    "scramble_depth": 2,
+    "goal_depth": 1,
+    "seed": 42,
+    "config": {
+      "vocab_size": 128,
+      "emb_dim": 128,
+      "hidden_dim": 256,
+      "num_encoder_layers": 2,
+      "num_gru_layers": 1,
+      "max_moves": 32
+    }
+  }
+}

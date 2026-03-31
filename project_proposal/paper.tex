@@ -1,0 +1,707 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{natbib}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{subcaption}
+
+\bibliographystyle{apalike}
+
+\title{Entangled Circuits: An Environment for Emergent Abstract Communication in Jointly Controlled Worlds}
+
+\author{
+    Laura Kühl
+}
+
+\date{}
+
+\begin{document}
+
+\maketitle
+
+%% ═══════════════════════════════════════════════════════════════════
+%% ABSTRACT
+%% ═══════════════════════════════════════════════════════════════════
+
+\begin{abstract}
+Emergent communication research has made substantial progress on referential efficiency and pragmatic grounding, yet it has largely neglected language as a tool for \emph{collaborative inference about novel structure}.
+\citet{mordatch2017emergence} achieved pragmatic grounding (symbols acquired meaning through use in physical tasks, without text supervision), but the fixed physics of their environment means the learned protocol is a compiled lookup table; there is nothing novel to ground collaboratively within an episode.
+\citet{mu2021emergent} demonstrated that abstraction pressure improves compositionality, but communication is unidirectional and single-shot, with abstraction imposed by task design rather than discovered by agents.
+Neither line of work demands \emph{interactive grounding} in the sense of \citet{clark1996using}: the iterative, collaborative process by which interlocutors establish mutual understanding through dialogue.
+We propose an environment built around a hidden Rubik's-style cube whose action-to-effect circuits are entangled and resampled every episode.
+Two agents observe different faces and must coordinate actions under partial, asymmetric observability.
+Because the causal dynamics are hidden and episode-varying, agents cannot rely on pre-negotiated conventions; they must form episode-specific shared models of the dynamics, that is, conceptual pacts about causal structure, negotiated through bidirectional exchange.
+We present the environment design in full and report results from a preliminary training run on the simplest setting (a $2 \times 2$ cube with goal depth~1 and a large vocabulary) as a first proof of concept.
+\end{abstract}
+
+
+%% ═══════════════════════════════════════════════════════════════════
+%% SECTION 1: INTRODUCTION
+%% ═══════════════════════════════════════════════════════════════════
+
+\section{Introduction}
+\label{sec:introduction}
+
+\citet{clark1986referring} showed that referring is a collaborative process: speakers do not simply transmit descriptions but negotiate them through proposals, refinements, and acceptances.
+\citet{brennan1996conceptual} formalised this as \emph{conceptual pacts}: temporary agreements on how to refer to things, formed through interaction and revisable when context changes.
+This iterative, collaborative capacity is central to how humans use language.
+Yet it is largely absent from emergent communication research.
+
+\citet{mordatch2017emergence} achieved a genuine form of pragmatic grounding.
+Their agents' symbols emerged from physical interaction rather than text corpora, and they explicitly frame grounding in a pragmatic, functional sense, drawing on \citet{grice1975logic} and Austin's speech act theory: an agent understands language when it can use that language to accomplish goals.
+This was a real advance over corpus-supervised approaches.
+But the physics of their environment never changes across episodes, so the communication protocol reduces to a compiled lookup table of pre-negotiated conventions.
+The communicative need is \emph{imperative goal-sharing}: one agent's goal involves the other's body, so messages transmit commands.
+There is no need for interactive grounding because there is nothing novel to discover together.
+The conceptual pacts formed during training are permanent and never revised.
+
+\citet{mu2021emergent} showed that when referents are abstract, the emergent language becomes more abstract, a key result for compositional generalisation.
+Two limitations, however, constrain its relevance to collaborative inference.
+First, communication is \emph{unidirectional}: a sender encodes a message and a receiver decodes it, with no mechanism for iterative exchange, clarification, or repair.
+Second, the abstraction lives in the data (the task designer chose abstract referents) rather than emerging from the agents' need to reason about structure.
+Agents do not discover that abstraction is needed; they exploit the abstraction they are given.
+
+Neither line of work produces language that supports interactive grounding about novel structure.
+In Clark's terms, neither demands the formation of new conceptual pacts within an episode.
+
+We argue that three design properties are jointly necessary to elicit language for collaborative inference:
+\begin{enumerate}
+    \item \textbf{Bidirectional, iterative communication.} Agents must be able to propose, accept, and repair descriptions across multiple turns, as in Clark's collaborative model.
+    \item \textbf{Episode-varying causal structure.} The dynamics must change every episode so that memorised conventions are insufficient and agents must ground new structure online.
+    \item \textbf{Abstraction from dynamics, not from data.} Abstraction pressure should arise because the hidden causal structure admits compact description, not because the task designer imposed abstract referents.
+\end{enumerate}
+
+Partial, asymmetric observability is what makes communication necessary at all.
+Each agent sees a different view of the world and holds non-overlapping evidence about the hidden dynamics; pooling observations is essential.
+Because every action affects the shared world state, even exploration requires coordination, since an uncoordinated probe by one agent corrupts the other's observations.
+
+This shifts the goal structure of communication from imperative to epistemic.
+In \citet{mordatch2017emergence}, agents communicate to transmit goals: \emph{go there}, \emph{do that}.
+In our environment, both agents already know their goals; what they lack is a shared model of the dynamics that govern how actions produce effects.
+Communication serves to build that shared model, to jointly infer the hidden causal dynamics.
+
+We contribute a Rubik's-style cube environment with entangled, episode-varying action circuits and partial asymmetric observability.
+We present the environment design in detail and report results from a preliminary training run on the easiest setting as a first sanity check to establish that the environment elicits structured behaviour at all, before systematic experimentation begins.
+
+
+%% ═══════════════════════════════════════════════════════════════════
+%% SECTION 2: BACKGROUND
+%% ═══════════════════════════════════════════════════════════════════
+
+\section{Background: Grounding and Emergent Communication}
+
+The word ``grounded'' carries two distinct meanings in the literature, and conflating them obscures what current emergent communication systems can and cannot do.
+
+The first sense is \emph{pragmatic grounding}: symbols acquire meaning through their role in accomplishing physical tasks.
+\citet{steels1995self} articulated this through the semiotic cycle: sensorimotor experience feeds conceptualisation, which feeds production and comprehension, closing the loop between world and symbol.
+The philosophical foundations trace to \citet{grice1975logic}, who located meaning in the intentions behind utterances, and to Austin, who argued that saying something is itself a form of doing.
+\citet{mordatch2017emergence} operate squarely at this level: their agents ground symbols in physical actions, and meaning is defined by the effect an utterance has on a listener's behaviour.
+This is a substantial achievement, and the pragmatic sense of grounding it captures is real.
+
+The second sense is \emph{interactive grounding}: the process by which two interlocutors establish that they have understood each other, moment by moment, through dialogue.
+\citet{clark1996using} placed this process at the centre of language use, arguing that communication is not transmission but collaboration.
+\citet{clark1986referring} demonstrated the point experimentally: when pairs of participants described tangram figures, they did not settle on descriptions independently but negotiated them through exchanges of proposals, acceptances, and repairs, converging on increasingly efficient referring expressions across trials.
+\citet{brennan1996conceptual} introduced the notion of \emph{conceptual pacts}: temporary, partner-specific agreements on how to refer to things, which speakers maintain, revise, and sometimes abandon as the conversational context shifts.
+Interactive grounding is inherently iterative and bidirectional; it cannot occur in a single-shot, unidirectional channel.
+
+Viewed through this lens, the emergent communication literature has made uneven progress on the two senses.
+Lewis signalling games \citep{lewis1969convention}, revived in the deep learning era by \citet{lazaridou2017multiagent}, are unidirectional by construction: a sender observes a state and transmits a signal, a receiver acts on it.
+Interactive grounding is structurally impossible.
+The naming games of \citet{steels1995self} come closer (agents iteratively negotiate a shared vocabulary through repeated interaction), but the referents are static objects whose properties do not change across episodes, so the pacts formed are permanent.
+Differentiable inter-agent communication channels such as DIAL \citep{foerster2016learning} and CommNet \citep{sukhbaatar2016learning} optimise for coordination efficiency in multi-agent tasks but do not examine protocol structure or grounding processes.
+\citet{mordatch2017emergence} achieved pragmatic grounding in a physically simulated environment, a clear advance.
+Yet because the physics is fixed, the agents' conceptual pacts are formed once during training and never revised; the protocol coordinates actions, not beliefs, and interactive grounding is not needed.
+\citet{mu2021emergent} showed that abstraction pressure (induced by requiring agents to communicate about abstract, structured referents) produces more compositional language, as measured by topographic similarity \citep{brighton2006understanding} and positional disentanglement \citep{chaabouni2020compositionality}.
+But the protocol is optimised for efficient single-shot encoding, not for iterative disambiguation or repair.
+
+Our environment sits at the intersection of these lines of work.
+It requires pragmatic grounding in the sense of \citet{mordatch2017emergence} (symbols must be tied to physical consequences on the cube) and interactive grounding in the sense of \citet{clark1996using} (mutual understanding must be negotiated through dialogue because the causal structure is hidden and changes every episode).
+The novelty is that interactive grounding is not merely possible but instrumentally necessary: agents that cannot form episode-specific conceptual pacts about the dynamics cannot solve the task.
+
+
+%% ═══════════════════════════════════════════════════════════════════
+%% SECTION 3: DESIGN DESIDERATA
+%% ═══════════════════════════════════════════════════════════════════
+
+\section{Design Desiderata}
+
+Before describing our environment, we articulate what any environment must provide if it is to demand interactive grounding in the Clarkian sense.
+The five desiderata below are not arbitrary engineering choices; each blocks a known shortcut that would let agents bypass genuine grounding.
+
+\begin{enumerate}
+
+\item \textbf{Bidirectional, iterative communication.}
+Agents must be able to report, respond, and refine over multiple timesteps.
+A single-shot sender--receiver protocol cannot support the proposal--acceptance--repair cycle that characterises interactive grounding \citep{clark1996using}.
+Both agents must produce and comprehend messages at every step, so that misunderstandings surface and get corrected within an episode.
+
+\item \textbf{Episode-varying latent structure.}
+The hidden rules governing the world must change across episodes.
+This means conceptual pacts from previous episodes do not transfer; agents must form \emph{new} shared understandings each time.
+Without this requirement, agents can pre-compile a fixed protocol at training time, and interactive grounding becomes unnecessary.
+
+\item \textbf{Asymmetric partial observability.}
+Each agent must hold different evidence about the world.
+If both agents see everything, they can independently infer the hidden structure and communication becomes an optional convenience rather than a necessity.
+The asymmetry ensures that pooling information through dialogue is the only path to a complete picture.
+
+\item \textbf{Entangled joint actions.}
+The effect of one agent's action must depend on the other's concurrent choice.
+This means even \emph{exploration} (trying things to learn about the world) is a coordination problem.
+An agent cannot probe the dynamics alone; it needs the partner's cooperation and report.
+
+\item \textbf{Concrete observations, abstract dynamics.}
+What agents directly observe should be concrete and low-level (e.g., colours and shapes on a surface).
+What they must communicate about should be abstract and structural (e.g., which transformation a joint action produces).
+This gap ensures that abstraction is not baked into the data by the task designer but must be \emph{discovered and articulated} by the agents themselves.
+
+\end{enumerate}
+
+A Rubik's-cube-style environment naturally satisfies all five desiderata.
+The group structure of face-turn operators provides a rich, invertible set of transformations whose effects are entangled when two agents jointly select moves.
+The cube's six faces provide natural partial views, and the permutation structure of the action-mapping table (Section~\ref{sec:circuits}) supplies episode-varying latent dynamics.
+We present a $2 \times 2$ Rubik's-style cube as the smallest nontrivial member of this family, a minimal instance suitable for preliminary experiments and proof-of-concept training.
+Beyond cube size, the environment exposes two key difficulty parameters: the number of visible faces per agent ($k$), which controls the observability regime, and the goal depth ($d$), which controls how many operators the agents must sequence.
+We specify our choices for these parameters in Section~\ref{sec:observability}.
+
+
+%% ═══════════════════════════════════════════════════════════════════
+%% SECTION 4: ENVIRONMENT
+%% ═══════════════════════════════════════════════════════════════════
+
+\section{A Minimal Instance: The 2\texorpdfstring{$\times$}{x}2 Cube}
+
+We instantiate the desiderata above as a $2 \times 2$ Rubik's-style cube, the smallest nontrivial member of this environment family, chosen for tractability in preliminary experiments.
+Two agents, Alice and Bob, interact with the cube simultaneously: each observes a different subset of its faces, holds a private goal, and must coordinate with the other through messages and joint actions.
+Figure~\ref{fig:cube-visualizer} shows the interactive visualiser used during development, illustrating the cube state, the six face views, the circuit table, and the agents' action interfaces.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{figures/cube_env_visualizer_example.png}
+    \caption{The interactive $2 \times 2$ cube environment visualiser.
+    Left: 3D cube with coloured and shaped facelets.
+    Upper right: the six $2 \times 2$ face views (each agent sees a different subset).
+    Lower centre: the circuit table mapping joint actions to operators, resampled each episode.}
+    \label{fig:cube-visualizer}
+\end{figure}
+
+\subsection{State Space}
+
+The world is a $2 \times 2$ Rubik-like cube.
+Eight corner \emph{cubies} sit at lattice positions, and each cubie carries three \emph{facelets}, one for each axis it touches.
+Every facelet holds two discrete attributes, a colour and a shape, each drawn from four values.
+These attributes are sampled uniformly at the start of each episode and are never modified by any operator: they constitute the static ``content'' of the world that agents must observe and reason about.
+Operators rearrange where cubies sit and how they are oriented, but the identity of each cubie's facelets is permanent.
+
+We index the eight positions by $p = x + 2y + 4z$, where $(x, y, z) \in \{0,1\}^3$.
+A full state is the triple $s = (\sigma, \omega, A)$:
+\begin{itemize}
+    \item $\sigma \in S_8$ is a \emph{permutation} mapping each position to the identity of the cubie that currently occupies it.
+    \item $\omega_p \in S_3$ is the \emph{orientation} at position $p$, a permutation of the three axes that determines which of the cubie's original facelets is visible on which world face.
+    \item $A \in \{0,\ldots,3\}^{8 \times 3 \times 2}$ stores the fixed (colour, shape) pair for every facelet of every cubie.
+\end{itemize}
+The cube exposes six faces (front, back, left, right, up, down), each a $2 \times 2$ grid of facelets.
+Which attributes appear on a given face cell is fully determined by which cubie sits at the corresponding position and how it is currently oriented.
+
+\subsection{Operators}
+
+The action pool comprises 12 face-turn operators drawn from the standard $2 \times 2$ Rubik's move set: 6 faces (front, back, right, left, up, down) $\times$ 2 directions (clockwise, anticlockwise) $= 12$.
+Each operator rotates the 4 cubies on one face by $90^{\circ}$, modifying $\sigma$ and $\omega$ but never $A$.
+All operators are invertible, composable, and have period 4. 
+The pool could in principle be extended with whole-cube rotations or diagonal permutations, but the current design uses 12 face turns plus the identity.
+
+\subsection{Partial Observability and Goals}
+\label{sec:observability}
+
+This subsection instantiates desideratum~3 (asymmetric partial observability) and relates to desideratum~5 (concrete observations, abstract dynamics).
+Each agent sees concrete facelet attributes (colours and shapes) on its assigned faces.
+The abstract dynamics that produce changes in these observations are hidden.
+
+At the start of each episode, a uniform random permutation assigns the cube's six faces to roles.
+Each agent receives $k$ faces ($1 \le k \le 3$), of which one is designated \textsc{goal} and the remaining $k{-}1$ are \textsc{extra}; the $6 - 2k$ unassigned faces are hidden from both agents.
+There is zero overlap between agents' visible faces.
+The parameter $k$ controls an observability--difficulty trade-off: $k{=}1$ is the hardest regime (each agent sees a single face, four faces are hidden, and almost all evidence about the dynamics is private), while $k{=}3$ is the easiest (full coverage, nothing hidden, but observations remain asymmetric).
+In our experiments we set $k{=}2$, giving each agent one goal face and one extra face, with two faces hidden from both, a middle ground that balances partial observability against tractability.
+
+Each agent receives an observation tensor of shape $(k{+}1, 2, 2, 2)$: one channel for each of its $k$ visible faces, plus one channel for the target pattern on its goal face.
+In our $k{=}2$ setting this yields shape $(3, 2, 2, 2)$: channel~0 is the goal face, channel~1 is the extra face, and channel~2 is the target.
+Goals are sampled by applying $d$ random face turns from the current state, where the \emph{goal depth} $d$ is a difficulty parameter.
+Shallow goals ($d{=}1$) require a single operator and test whether agents can identify individual circuit entries; deeper goals ($d \ge 3$) demand multi-step plans and tighter coordination.
+Trivial goals (those already satisfied at the start) are rejected and resampled.
+In our experiments we use $d{=}1$, the simplest setting, focusing on whether agents can discover and communicate individual circuit entries before scaling to multi-step plans.
+
+The reward signal is binary and fully cooperative: the environment returns $+1$ if and only if \emph{both} agents' goal faces simultaneously match their respective targets, and $0$ otherwise.
+The episode terminates on joint success or after a fixed step budget.
+Because each agent's actions affect the whole cube, achieving one agent's goal may disrupt the other's, making coordination essential rather than merely helpful.
+
+Both agents already know their own target pattern.
+Communication is needed not only to share goals but to build a shared model of which joint actions produce which transformations, that is, epistemic coordination rather than imperative coordination.
+This reflects the goal-structure shift discussed in Section~\ref{sec:introduction}: the bottleneck is not transmitting what each agent wants, but jointly discovering how the world works.
+
+\subsection{Entangled Action Circuits}
+\label{sec:circuits}
+
+This subsection instantiates desiderata~2 (episode-varying latent structure) and~4 (entangled joint actions).
+
+At the start of each episode, a \emph{circuit table} $C : \{0,1,2,3\}^2 \to \mathcal{O}$ is sampled, mapping every pair of agent actions to one of 16 world operators.
+The 12 face turns are distributed across the 12 off-diagonal cells of this $4 \times 4$ table, and the 4 diagonal cells (either the main diagonal or the anti-diagonal, a binary latent variable) are assigned to identity (\textsc{noop}).
+Table~\ref{tab:circuit-example} shows an example.
+
+\begin{table}[t]
+\centering
+\caption{An example circuit with main-diagonal no-ops.}
+\label{tab:circuit-example}
+\small
+\begin{tabular}{c|cccc}
+\toprule
+ & $b{=}0$ & $b{=}1$ & $b{=}2$ & $b{=}3$ \\
+\midrule
+$a{=}0$ & \textsc{noop} & F$+$ & U$-$ & R$+$ \\
+$a{=}1$ & B$-$ & \textsc{noop} & L$+$ & D$+$ \\
+$a{=}2$ & R$-$ & D$-$ & \textsc{noop} & F$-$ \\
+$a{=}3$ & L$-$ & U$+$ & B$+$ & \textsc{noop} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The circuit is resampled every episode.
+Neither agent observes the table directly; both must infer its structure from the effects of joint actions on the cube.
+Crucially, the effect of Alice's action is entangled with Bob's concurrent choice: selecting $a{=}1$ might trigger B$-$, \textsc{noop}, L$+$, or D$+$ depending on whether Bob plays $b{=}0, 1, 2,$ or $3$.
+An agent therefore cannot probe the dynamics unilaterally; it needs its partner to hold a known action steady and then report the observed outcome.
+This couples exploration to communication: learning the circuit \emph{is} a dialogue.
+
+We introduce no-ops to provide agents a way to communicate without having to act at the same time.
+If no-ops lie on the main diagonal, then matching actions ($a{=}b$) produce no change; if on the anti-diagonal, complementary actions ($a + b = 3$) are inert.
+Agents must discover which regime holds before they can interpret the rest of the table.
+
+A random 90/10 split partitions all circuits into training and validation sets, ensuring that agents are evaluated on circuits never encountered during training.
+
+Each episode thus demands the formation of a new \emph{conceptual pact} about the circuit's structure, a temporary shared model negotiated through dialogue and specific to the current episode's dynamics.
+
+
+%% ═══════════════════════════════════════════════════════════════════
+%% SECTION 5: AGENT ARCHITECTURE AND TRAINING
+%% ═══════════════════════════════════════════════════════════════════
+
+\section{Agent Architecture and Training}
+\label{sec:architecture}
+
+The environment is the contribution; the agent architecture described here is a baseline designed to be minimal yet sufficient for the task's core demands.
+
+The circuit changes every episode, so agents must adapt within an episode rather than compile a fixed policy.
+This rules out feedforward controllers and motivates a recurrent architecture.
+Both agents act simultaneously at each timestep, and neither knows the circuit \emph{a priori}, so the architecture must integrate new observations, the partner's messages, and its own action history on the fly.
+
+Both agents share a single policy network with identical weights but maintain separate recurrent states.
+Weight sharing prevents agent-specific jargon: any asymmetry in communication must arise from differences in observations and goals, not from the architecture.
+
+\paragraph{Observation encoding.}
+Each facelet's colour and shape are embedded via learned categorical embeddings into 8-dimensional spaces.
+The $k{+}1$ channels of the observation tensor (Section~\ref{sec:observability}) are flattened and passed through a two-layer MLP, yielding a $d$-dimensional observation embedding.
+
+\paragraph{Recurrent core.}
+A GRU cell receives the concatenation of the observation embedding, the partner's previous message embedding, and the agent's own previous action embedding ($3d$ total).
+The hidden state thus accumulates evidence about the circuit across timesteps, exactly the within-episode memory that interactive grounding requires.
+
+\paragraph{Output heads.}
+Two heads branch from the GRU hidden state:
+\begin{itemize}
+    \item \textbf{Message head}: a linear projection to $V = 128$ vocabulary logits, sampled via Gumbel-Softmax with straight-through gradient estimation.
+    The resulting discrete token is mapped through an embedding table to produce the soft vector sent to the partner.
+    \item \textbf{Action head}: a linear projection to 4 logits, sampled categorically.
+\end{itemize}
+At each timestep, both agents simultaneously emit a message and select an action; communication and exploration are interleaved, not sequential.
+
+\paragraph{Training.}
+We train with Group Relative Policy Optimisation (GRPO), normalising advantages within each batch:
+\begin{equation}
+    \hat{A}_i = \frac{r_i - \bar{r}}{\sigma_r}.
+\end{equation}
+The per-agent loss combines REINFORCE ($-\hat{A}_i \cdot \frac{1}{T}\sum_t \log \pi(a_t \mid s_t)$), an action entropy bonus (coefficient 0.01), and a message entropy bonus (coefficient 0.005).
+The Gumbel-Softmax temperature is linearly annealed from $\tau_0 = 2.0$ to $\tau_1 = 0.5$ over the first half of training.
+We clip gradients at norm 1.0 and use Adam with learning rate $3 \times 10^{-4}$.
+
+%% ═══════════════════════════════════════════════════════════════════
+%% SECTION 6: EVALUATION FRAMEWORK
+%% ═══════════════════════════════════════════════════════════════════
+
+\section{Evaluation Framework}
+\label{sec:evaluation}
+
+The environment was designed to elicit interactive grounding about novel causal structure.
+Evaluating whether it succeeds requires metrics that go beyond task performance and probe the \emph{structure} of the emergent protocol.
+We organise metrics by the question each addresses.
+
+\subsection{Is Communication Necessary?}
+\label{sec:eval-necessary}
+
+The most basic test is whether removing the message channel degrades performance.
+We compare three conditions at each goal depth $d$:
+\begin{itemize}
+    \item \textbf{Full model}: agents communicate and act jointly (the standard setting).
+    \item \textbf{No-communication ablation}: the message channel is zeroed out; agents act jointly but cannot exchange tokens.
+    \item \textbf{Oracle baseline}: agents receive the full circuit table as input, providing an upper bound on achievable reward.
+\end{itemize}
+A widening gap between the full model and the no-communication ablation as $d$ increases is the primary evidence that the environment demands communication.
+The oracle establishes how much room remains between learned and optimal behaviour.
+
+\subsection{Is the Protocol Compositional?}
+\label{sec:eval-compositional}
+
+Standard compositionality metrics in emergent communication, such as positional disentanglement \citep{chaabouni2020compositionality} and bag-of-symbols disentanglement, were designed for fixed-length messages about object--attribute referents (e.g., a red circle).
+They assume a one-to-one mapping between message positions and semantic attributes.
+Our setting violates these assumptions: messages are sequential and variable-length, referents are relational (operator $\times$ action pair), and the ``vocabulary'' is used across multiple timesteps within an episode.
+
+We instead adapt \emph{topographic similarity} \citep{brighton2006understanding}, which measures the correlation between distances in meaning space and distances in message space without assuming a fixed message structure.
+Crucially, we decompose it into three components:
+\begin{itemize}
+    \item \textbf{Full}: distance in the joint (axis, direction) space of operators.
+    \item \textbf{Axis-only}: distance considering only the rotation axis (front/back, left/right, up/down), ignoring direction.
+    \item \textbf{Direction-only}: distance considering only clockwise vs.\ anticlockwise, ignoring axis.
+\end{itemize}
+If agents discover that face turns decompose into an axis and a direction, axis-only topographic similarity should exceed the full measure, indicating that the protocol encodes the most decision-relevant factor (which axis) more faithfully than the full operator identity.
+A random-mapping baseline (computed by shuffling message--meaning pairs) provides the null.
+
+\subsection{Does the Protocol Encode Partner-Private Information?}
+\label{sec:eval-mi}
+
+Interactive grounding requires agents to communicate what their partner \emph{cannot see}.
+We measure the mutual information between an agent's message and the partner's observation, conditioned on the speaker's own observation:
+\[
+    I(\text{message}; \text{partner obs} \mid \text{own obs}).
+\]
+Positive values indicate that the message carries information about the world beyond what the speaker needs for its own decisions, providing evidence that communication serves epistemic coordination.
+We track this quantity across episode timesteps to capture the temporal structure of grounding: early timesteps should show high MI (reporting observations), with a shift toward action coordination later.
+
+\subsection{Do Agents Form Episode-Specific Conventions?}
+\label{sec:eval-conventions}
+
+The Clarkian claim is that agents form \emph{conceptual pacts}: temporary agreements about how to refer to circuit entries, specific to the current episode.
+We operationalise this as \emph{within-episode convention stability}: given that token $w$ co-occurs with operator $o$ at timestep $t$, how consistently is $w$ associated with $o$ in subsequent timesteps of the same episode?
+Rising stability over the course of an episode is the computational signature of pact formation.
+
+\subsection{Vocabulary Utilisation}
+\label{sec:eval-vocab}
+
+The vocabulary size ($V = 128$) is deliberately large relative to the number of operators (12).
+If communication is instrumentally useful, agents should specialise a subset of tokens, yielding a non-uniform frequency distribution.
+We report the \emph{effective vocabulary size} (exponential of token entropy) and compare frequency distributions across goal depths.
+Uniform usage indicates that the message channel is not carrying structured information; a narrow, peaked distribution suggests functional specialisation.
+
+
+%% ═══════════════════════════════════════════════════════════════════
+%% SECTION 7: PRELIMINARY TESTING
+%% ═══════════════════════════════════════════════════════════════════
+
+\section{Preliminary Testing}
+\label{sec:testing}
+
+Before applying the full evaluation framework above, we conduct a sanity check at the simplest difficulty setting to verify that the environment is learnable and that agents discover structured behaviour at all.
+We evaluate a single checkpoint at 95{,}000 training iterations on 8{,}192 held-out validation circuits (never seen during training), using scramble depth~2 and goal depth~1.
+
+The agents solve 90.8\% of held-out circuits (7{,}435 / 8{,}192).
+Main-diagonal circuits account for 65\% of failures due to a weight-sharing artefact (Section~\ref{sec:weight-sharing}).
+We restrict the behavioural analysis below to the 3{,}885 successful anti-diagonal episodes, where the artefact does not apply.
+
+\subsection{Weight-Sharing Artefact on Main-Diagonal Circuits}
+\label{sec:weight-sharing}
+
+Both agents share a single policy network with identical weights (Section~\ref{sec:architecture}).
+On main-diagonal circuits, where matching actions ($a{=}b$) produce noops, this creates a degeneracy: identical initial hidden states produce identical outputs, so both agents select $a{=}b$ and stall.
+In practice, 65\% of main-diagonal episodes begin with a stereotyped 12-step noop sequence before any operator fires, a deterministic consequence of shared initialisation rather than genuine inference.
+On anti-diagonal circuits this artefact is benign: matching actions trigger operators rather than noops, so the shared-weight bias immediately engages with the dynamics.
+
+\subsection{Brute-Force Search via Identity Cycling}
+\label{sec:identity-cycles}
+
+The agents discover a brute-force strategy that exploits the group structure of the operator pool without requiring communication.
+Every face turn has period~4: applying the same operator four consecutive times returns the cube to its original state.
+Agents hold a joint action pair fixed for exactly four steps, observe the effect as the cube returns to the start, then switch to a different pair.
+They cycle through candidates until the environment signals success (both goals met simultaneously), at which point the episode terminates.
+
+The strategy is remarkably consistent: in 83\% of episodes, every operator run is length~4 except the very last one, the only run that permanently changes the cube.
+Each identity cycle tests one operator, and the number of cycles correlates near-perfectly with the number of unique operators tried ($r = 0.98$).
+Agents try a median of 4 operators (IQR 2--6) before the successful one, with a median of just~1 net-effective move per episode (IQR 1--3).
+In 30\% of episodes a single noop phase appears between the search and commit phases, always followed by productive moves.
+Figure~\ref{fig:episode-traces} shows two representative episodes illustrating these patterns.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{figures/episode_traces.png}
+    \caption{Representative episode traces for a main-diagonal circuit (top) and an anti-diagonal circuit (bottom).
+    Background shading indicates phase: light green = identity cycle (period-4, no net effect), dark green = net-effective move, red = noop.
+    Lines show Alice's and Bob's message token IDs at each timestep.
+    Operator labels above each run indicate the applied face turn.
+    The anti-diagonal episode shows clean identity cycling followed by a single net-effective move; the main-diagonal episode begins with a prolonged noop stall caused by the weight-sharing artefact (Section~\ref{sec:weight-sharing}).}
+    \label{fig:episode-traces}
+\end{figure}
+
+\subsection{Why Brute Force Suffices}
+
+At goal depth~1, the task always reduces to finding a single operator (or its inverse) that satisfies both agents' goals simultaneously.
+Across 3{,}885 successful episodes, 51\% are solved by 1 net application of the correct operator and 49\% by 3 applications of the same operator (equivalent to one application of its inverse); in no case are multiple distinct operators needed.
+
+This means the search space is small: there are 12 non-noop entries in the circuit table, and agents need only cycle through them until the right one fires.
+Each candidate takes 4 steps to test, so even in the worst case the task is solved within $12 \times 4 = 48$ steps, well within the 512-step budget.
+Crucially, the environment reward provides the termination signal: agents do not need to \emph{recognise} the correct operator through observation or communication; they just need to try them all and stop when the episode ends.
+The message channel is active (agents emit tokens at every step, and the tokens change continuously), but we find no evidence that the messages contribute to the search strategy.
+Message entropy analysis shows agents use a fresh token at nearly every step within an episode, with no vocabulary narrowing over time.
+The protocol appears to be a compiled brute-force search over the action space, with the message channel unused for coordination at this difficulty level.
+
+The preliminary testing confirms that the environment is learnable and that agents discover nontrivial structure, specifically the period-4 group property of face turns.
+However, the brute-force strategy bypasses communication entirely, exactly because goal depth~1 reduces every episode to finding a single operator among 12 candidates.
+The evaluation framework of Section~\ref{sec:evaluation} is designed to detect the richer communicative behaviour we expect to emerge at higher goal depths, which we describe next.
+
+
+%% ═══════════════════════════════════════════════════════════════════
+%% SECTION 8: EXPECTED RESULTS
+%% ═══════════════════════════════════════════════════════════════════
+
+\section{Expected Results}
+\label{sec:expected}
+
+We now describe the results we expect when training agents at goal depths $d \in \{1, 2, 3, ...\}$ across multiple seeds, applying the evaluation framework of Section~\ref{sec:evaluation}.
+Each prediction follows from the environment's design and the failure mode observed in preliminary testing: brute-force search works at depth~1 but becomes combinatorially infeasible at higher depths, creating the communication pressure the environment was designed to produce.
+
+\subsection{Communication Becomes Necessary at Goal Depth $\geq 2$}
+\label{sec:expected-necessary}
+
+At goal depth~1, the search space contains 12 candidate operators, each testable in 4 steps via identity cycling (Section~\ref{sec:identity-cycles}).
+At depth~$d$, the number of candidate operator \emph{sequences} grows as $12^d$: 144 at depth~2, 1{,}728 at depth~3, and over 20{,}000 at depth~4.
+Even accounting for the period-4 shortcut, exhaustive search beyond depth~2 would require thousands of steps, well beyond the 512-step budget.
+
+We therefore expect the success-rate gap between the full model and the no-communication ablation to widen sharply with goal depth (Figure~\ref{fig:expected-success}).
+At depth~1, both conditions should achieve ${\sim}90\%$ (consistent with the preliminary testing), since brute force suffices without communication.
+At depth~2, the no-communication ablation should drop substantially as agents can no longer enumerate all possibilities within the step budget.
+At depth~3 and beyond, the ablation should approach chance level while the full model, if it learns to communicate effectively, should remain well above.
+The oracle baseline (agents given the full circuit table) provides the ceiling.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.85\linewidth]{figures/expected_success_rate.png}
+    \caption{Expected success rate as a function of goal depth.
+    The widening gap between the full model and the no-communication ablation is the primary evidence that the environment demands communication at higher difficulty.
+    The oracle baseline establishes the performance ceiling.}
+    \label{fig:expected-success}
+\end{figure}
+
+\subsection{The Protocol Develops Compositional Structure}
+\label{sec:expected-compositionality}
+
+If agents learn to communicate about operators, they must solve a representational problem: the 12 face turns decompose into 6 axes $\times$ 2 directions, and an efficient protocol should reflect this factorisation.
+We expect topographic similarity to increase with goal depth, and the axis/direction decomposition to reveal which factor the protocol prioritises (Figure~\ref{fig:expected-topo}).
+
+At depth~1, topographic similarity should be near the random-mapping baseline, consistent with the unstructured token usage observed in preliminary testing.
+At depth~2 and beyond, we expect axis-only topographic similarity to exceed both the full and direction-only measures.
+The reasoning is that the rotation axis (which face turns) is the primary decision variable for multi-step planning (agents need to know which axis an operator acts on to predict how it interacts with other operators), while direction (clockwise vs.\ anticlockwise) is a secondary refinement.
+A protocol that independently encodes axis and direction has discovered the factored group structure of the operator pool without being told it exists.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.85\linewidth]{figures/expected_topo_similarity.png}
+    \caption{Expected topographic similarity decomposed by operator attribute.
+    Axis-only similarity should exceed full and direction-only measures at higher depths, indicating that the protocol captures the factored structure of face-turn operators.}
+    \label{fig:expected-topo}
+\end{figure}
+
+\subsection{Messages Encode Partner-Private Information}
+\label{sec:expected-mi}
+
+At depth~1, agents solve the task without consulting each other's observations.
+At higher depths, jointly planning a multi-step sequence requires knowing what \emph{both} agents see, and since observations are asymmetric, this knowledge can only come through communication.
+We expect the mutual information $I(\text{message}; \text{partner obs} \mid \text{own obs})$ to show a characteristic temporal profile at depth~2 and beyond (Figure~\ref{fig:expected-mi}): high in early timesteps, when agents report what they observe, declining in later timesteps as the dialogue shifts from observation sharing to action coordination.
+
+At depth~1, this quantity should remain near zero across all timesteps, the baseline condition where communication is unnecessary.
+The peak MI value and the timestep at which it occurs should both increase with goal depth, reflecting the greater volume of information that must be exchanged when the task demands multi-step plans.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.85\linewidth]{figures/expected_mutual_information.png}
+    \caption{Expected temporal profile of mutual information between messages and partner-private observations.
+    The early peak at higher depths reflects observation sharing; the subsequent decline reflects the shift from epistemic to action coordination.}
+    \label{fig:expected-mi}
+\end{figure}
+
+\subsection{Vocabulary Specialisation and Convention Formation}
+\label{sec:expected-vocab}
+
+The preliminary testing revealed uniform token usage across the full 128-token vocabulary (Section~\ref{sec:testing}).
+We expect this to change qualitatively at higher goal depths: when messages must carry specific information about operators, only a subset of tokens should be used frequently, and their usage should correlate with operator properties.
+
+Figure~\ref{fig:expected-vocab} shows the expected contrast.
+At depth~1, the token frequency distribution should be approximately uniform, with effective vocabulary size near 128.
+At higher depths, the distribution should become sharply peaked, with effective vocabulary size dropping to approximately 15--25 tokens, enough to cover the 12 operators plus a small set of coordination signals.
+This narrowing is a necessary (though not sufficient) condition for compositionality: a protocol cannot have compositional structure if every token is used interchangeably.
+
+Within individual episodes, we further expect convention stability to increase over timesteps: early in an episode, token--operator associations should be inconsistent as agents explore the circuit, but they should stabilise as agents converge on a shared model of the current dynamics, the computational signature of conceptual pact formation.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{figures/expected_vocab_specialisation.png}
+    \caption{Expected token frequency distributions.
+    The shift from uniform to peaked reflects the emergence of vocabulary specialisation under communication pressure.
+    Effective vocabulary size (exponential of token entropy) is reported for each condition.}
+    \label{fig:expected-vocab}
+\end{figure}
+
+
+%% ═══════════════════════════════════════════════════════════════════
+%% SECTION 9: DISCUSSION
+%% ═══════════════════════════════════════════════════════════════════
+
+\section{Discussion}
+
+\paragraph{The environment demands interactive grounding, at sufficient depth.}
+The preliminary testing at goal depth~1 and the expected results at higher depths together tell a coherent story.
+At depth~1, agents discover and exploit the period-4 group structure of face turns for brute-force search, with no need for communication, confirming that the environment is learnable but also that the simplest setting is too easy.
+The expected widening of the success-rate gap between the full model and the no-communication ablation (Figure~\ref{fig:expected-success}) would directly address the gap identified in the introduction: unlike \citet{mordatch2017emergence}, where communication serves imperative goal-sharing in a fixed environment, our setting creates communication pressure that is \emph{epistemic}: agents must pool private observations about episode-varying dynamics, not simply transmit goals.
+The transition from optional to necessary communication as depth increases would be the primary evidence that this environment demands what prior work does not.
+
+\paragraph{Compositionality for relational, not object--attribute, structure.}
+\citet{mu2021emergent} showed that abstraction pressure produces compositional language, but the abstraction was baked into the referents by the task designer.
+The expected topographic similarity results (Figure~\ref{fig:expected-topo}) would test a stronger claim: that agents discover the factored structure of the operator pool (axis and direction as independent attributes) from the dynamics alone.
+If axis-only topographic similarity exceeds the full measure, the protocol has not merely become compositional; it has identified which axis of variation is most decision-relevant for multi-step planning.
+This would constitute compositionality about \emph{causal structure} rather than \emph{object appearance}, a qualitative advance over existing results in the emergent communication literature, where compositionality is typically measured on object--attribute referents such as colour--shape pairs.
+
+\paragraph{Conceptual pacts as a computational phenomenon.}
+\citet{brennan1996conceptual} described conceptual pacts as temporary, partner-specific agreements on referring expressions, formed through interactive dialogue and revisable across conversations.
+Our environment provides a computational setting where such pacts are not merely possible but necessary: the circuit changes every episode, so any convention formed must be episode-specific.
+The expected mutual information profile (Figure~\ref{fig:expected-mi}), which is high early and declining later, would map onto the temporal structure of pact formation: agents first share evidence (proposals), then converge on shared terms (acceptance), then coordinate action (exploitation).
+The expected rise in within-episode convention stability would provide direct evidence that agents form and stabilise such pacts within individual episodes.
+Together, these measures operationalise the Clarkian notion of grounding as a \emph{process} rather than a static property, a contribution to the methodology of emergent communication research independent of the specific results.
+
+\paragraph{Limitations.}
+The expected results described above are predictions, not established findings; they remain to be validated by the experiments outlined in Section~\ref{sec:future}.
+The weight-sharing artefact (Section~\ref{sec:weight-sharing}) prevents analysis of main-diagonal circuits and must be addressed before comprehensive evaluation.
+The environment is small ($2 \times 2$ cube, four actions), and it remains an open question whether the communicative behaviours predicted here will transfer to larger instances.
+All metrics are correlational: high topographic similarity does not prove that the protocol is causally compositional, only that message structure co-varies with meaning structure.
+
+
+%% ═══════════════════════════════════════════════════════════════════
+%% SECTION 10: WORK PLAN
+%% ═══════════════════════════════════════════════════════════════════
+
+\section{Work Plan}
+\label{sec:future}
+
+The remaining work divides into three phases, sequenced by dependency.
+
+\paragraph{Phase~1: Training runs.}
+Train agents at increasing goal depths ($d = 1, 2, 3, \ldots$) with 3--5 random seeds per depth.
+Run the no-communication ablation and the oracle baseline at each depth.
+Address the weight-sharing artefact by introducing small Gaussian noise to the initial GRU hidden states, breaking the symmetry that causes main-diagonal stalling (Section~\ref{sec:weight-sharing}).
+Retrain with the fix and confirm that main-diagonal success rate matches anti-diagonal.
+All training infrastructure is in place; deeper goal depths require no new implementation.
+
+\paragraph{Phase~2: Metrics implementation and analysis.}
+Implement the evaluation framework of Section~\ref{sec:evaluation}:
+\begin{itemize}
+    \item Topographic similarity with axis/direction decomposition and random-mapping baselines.
+    \item Mutual information estimation $I(\text{message}; \text{partner obs} \mid \text{own obs})$ across episode timesteps.
+    \item Within-episode convention stability tracking.
+    \item Vocabulary utilisation analysis (effective vocabulary size, frequency histograms).
+\end{itemize}
+Apply all metrics to the trained checkpoints from Phase~1.
+Generate the figures described in Section~\ref{sec:expected} with real data.
+Conduct ablation studies: fixed-circuit (removing episode variation), full-observability (removing asymmetry), and agent-specific weights (removing parameter sharing), each isolating one design desideratum.
+
+\paragraph{Phase~3: Writing.}
+Replace the expected results (Section~\ref{sec:expected}) with actual findings.
+Rewrite the discussion in light of which predictions held and which surprised.
+If communication pressure at depth~2--3 produces compositional structure as expected, pursue initial experiments on a $3 \times 3$ cube to test whether protocols generalise to richer state spaces.
+
+
+%% ═══════════════════════════════════════════════════════════════════
+%% SECTION 11: CONCLUSION
+%% ═══════════════════════════════════════════════════════════════════
+
+\section{Conclusion}
+
+We presented an environment designed to demand \emph{interactive grounding} in the Clarkian sense: the iterative, collaborative process of building shared understanding about novel causal structure.
+Entangled action circuits resampled every episode, asymmetric partial observability, and bidirectional multi-round dialogue jointly ensure that agents cannot pre-compile conventions but must form new \emph{conceptual pacts} each episode.
+
+Preliminary testing at the simplest setting confirms that the environment is learnable (agents discover the period-4 group structure of face turns) but also that goal depth~1 is too easy to require communication.
+We proposed an evaluation framework that adapts compositionality metrics to relational structure, operationalises conceptual pact formation through within-episode convention stability, and measures whether agents communicate partner-private information.
+The expected results at higher goal depths predict a qualitative transition: from brute-force search without communication to compositional, observation-sharing protocols whose structure reflects the factored axis--direction decomposition of the operator pool.
+
+If these predictions hold, the environment would provide the first demonstration of emergent communication that supports collaborative inference about novel causal dynamics: language that grounds not objects but the hidden rules of a shared world.
+
+
+%% ═══════════════════════════════════════════════════════════════════
+%% REFERENCES
+%% ═══════════════════════════════════════════════════════════════════
+\clearpage
+\begin{thebibliography}{12}
+
+\bibitem[Brennan and Clark(1996)]{brennan1996conceptual}
+S.~E. Brennan and H.~H. Clark.
+\newblock Conceptual pacts and lexical choice in conversation.
+\newblock \emph{Journal of Experimental Psychology: Learning, Memory, and Cognition}, 22(6):1482--1493, 1996.
+
+\bibitem[Brighton and Kirby(2006)]{brighton2006understanding}
+H.~Brighton and S.~Kirby.
+\newblock Understanding linguistic evolution by visualizing the emergence of topographic mappings.
+\newblock \emph{Artificial Life}, 12(2):229--242, 2006.
+
+\bibitem[Chaabouni et~al.(2020)]{chaabouni2020compositionality}
+R.~Chaabouni, E.~Kharitonov, D.~Bouchacourt, E.~Dupoux, and M.~Baroni.
+\newblock Compositionality and generalization in emergent languages.
+\newblock In \emph{Proceedings of ACL}, pages 4427--4442, 2020.
+
+\bibitem[Clark(1996)]{clark1996using}
+H.~H. Clark.
+\newblock \emph{Using Language}.
+\newblock Cambridge University Press, 1996.
+
+\bibitem[Clark and Wilkes-Gibbs(1986)]{clark1986referring}
+H.~H. Clark and D.~Wilkes-Gibbs.
+\newblock Referring as a collaborative process.
+\newblock \emph{Cognition}, 22(1):1--39, 1986.
+
+\bibitem[Foerster et~al.(2016)]{foerster2016learning}
+J.~Foerster, I.~A. Assael, N.~de~Freitas, and S.~Whiteson.
+\newblock Learning to communicate with deep multi-agent reinforcement learning.
+\newblock In \emph{Advances in Neural Information Processing Systems}, pages 2137--2145, 2016.
+
+\bibitem[Grice(1975)]{grice1975logic}
+H.~P. Grice.
+\newblock Logic and conversation.
+\newblock In P.~Cole and J.~L. Morgan, editors, \emph{Syntax and Semantics}, volume~3, pages 41--58. Academic Press, 1975.
+
+\bibitem[Lazaridou et~al.(2017)]{lazaridou2017multiagent}
+A.~Lazaridou, A.~Peysakhovich, and M.~Baroni.
+\newblock Multi-agent cooperation and the emergence of (natural) language.
+\newblock In \emph{Proceedings of ICLR}, 2017.
+
+\bibitem[Lewis(1969)]{lewis1969convention}
+D.~Lewis.
+\newblock \emph{Convention: A Philosophical Study}.
+\newblock Harvard University Press, 1969.
+
+\bibitem[Mordatch and Abbeel(2018)]{mordatch2017emergence}
+I.~Mordatch and P.~Abbeel.
+\newblock Emergence of grounded compositional language in multi-agent populations.
+\newblock In \emph{Proceedings of AAAI}, pages 1495--1502, 2018.
+
+\bibitem[Mu and Goodman(2021)]{mu2021emergent}
+J.~Mu and N.~D. Goodman.
+\newblock Emergent communication of generalizations.
+\newblock In \emph{Advances in Neural Information Processing Systems}, pages 17994--18007, 2021.
+
+\bibitem[Steels(1995)]{steels1995self}
+L.~Steels.
+\newblock A self-organizing spatial vocabulary.
+\newblock \emph{Artificial Life}, 2(3):319--332, 1995.
+
+\bibitem[Sukhbaatar et~al.(2016)]{sukhbaatar2016learning}
+S.~Sukhbaatar, A.~Szlam, and R.~Fergus.
+\newblock Learning multiagent communication with backpropagation.
+\newblock In \emph{Advances in Neural Information Processing Systems}, pages 2244--2252, 2016.
+
+\end{thebibliography}
+
+\end{document}

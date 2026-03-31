@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2x2 Cube Environment</title>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  background: #0c0c0c;
+  color: #d4d4d4;
+  overflow-x: hidden;
+}
+#app {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 16px 20px;
+}
+header {
+  text-align: center;
+  margin-bottom: 10px;
+}
+header h1 {
+  font-size: 1.1em;
+  color: #888;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+}
+
+/* ── Top row: 3D left, panels right ─── */
+.top-row {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 14px;
+  align-items: stretch;
+}
+
+/* ── 3D View ────────────────────────── */
+#view3d {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 420px;
+  border: 1px solid #2a2a2a;
+  border-radius: 8px;
+  overflow: hidden;
+  position: relative;
+  background: #111;
+}
+#view3d canvas { display: block; }
+#view3d-hint {
+  position: absolute;
+  bottom: 8px;
+  right: 12px;
+  font-size: 0.65em;
+  color: #444;
+  pointer-events: none;
+}
+
+/* ── Right column: legend + face net ── */
+.right-col {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  justify-content: center;
+}
+
+/* ── Legend ──────────────────────────── */
+.legend {
+  display: flex;
+  justify-content: center;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.68em;
+  color: #777;
+}
+.legend-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: rgba(255,255,255,0.9);
+  border: 1px solid #333;
+}
+
+/* ── Face Net ───────────────────────── */
+.face-net-wrap {
+  display: flex;
+  justify-content: center;
+}
+.face-net {
+  display: grid;
+  grid-template-columns: repeat(4, 100px);
+  grid-template-rows: repeat(3, auto);
+  gap: 5px;
+}
+.face-panel {
+  border: 2px solid #2a2a2a;
+  border-radius: 6px;
+  padding: 4px;
+  background: #151515;
+  position: relative;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.face-panel.vis-alice { border-color: #60a5fa; box-shadow: 0 0 8px rgba(96,165,250,0.15); }
+.face-panel.vis-bob   { border-color: #34d399; box-shadow: 0 0 8px rgba(52,211,153,0.15); }
+.face-panel.vis-hidden { border-color: #333; opacity: 0.35; }
+.face-label {
+  text-align: center;
+  font-size: 0.64em;
+  color: #666;
+  margin-bottom: 3px;
+  line-height: 1.4;
+}
+.face-label .tag {
+  font-size: 0.85em;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+.face-label .tag.alice  { background: rgba(96,165,250,0.2); color: #60a5fa; }
+.face-label .tag.bob    { background: rgba(52,211,153,0.2); color: #34d399; }
+.face-label .tag.hidden { background: rgba(100,100,100,0.2); color: #666; }
+.face-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+}
+.face-cell {
+  width: 42px;
+  height: 42px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  color: rgba(255,255,255,0.88);
+  transition: background 0.15s;
+}
+
+.face-up    { grid-column: 2; grid-row: 1; }
+.face-left  { grid-column: 1; grid-row: 2; }
+.face-front { grid-column: 2; grid-row: 2; }
+.face-right { grid-column: 3; grid-row: 2; }
+.face-back  { grid-column: 4; grid-row: 2; }
+.face-down  { grid-column: 2; grid-row: 3; }
+
+/* ── Agent Panel ───────────────────── */
+.agent-panel {
+  display: flex;
+  gap: 20px;
+  justify-content: center;
+  align-items: flex-start;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+/* ── Circuit Matrix ────────────────── */
+.circuit-wrap {
+  border: 1px solid #2a2a2a;
+  border-radius: 8px;
+  padding: 12px 16px;
+  background: #111;
+}
+.circuit-wrap h3 {
+  font-size: 0.75em;
+  color: #666;
+  text-align: center;
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+.circuit-table {
+  border-collapse: collapse;
+  font-size: 0.7em;
+}
+.circuit-table th {
+  padding: 4px 6px;
+  color: #555;
+  font-weight: 500;
+  font-size: 0.9em;
+}
+.circuit-table th.col-header { text-align: center; }
+.circuit-table th.row-header { text-align: right; padding-right: 8px; }
+.circuit-table td {
+  padding: 4px 6px;
+  text-align: center;
+  border: 1px solid #222;
+  border-radius: 3px;
+  color: #999;
+  white-space: nowrap;
+  transition: all 0.15s;
+}
+.circuit-table td.highlight {
+  background: #1a2a1a;
+  color: #4ade80;
+  border-color: #4ade80;
+  font-weight: 600;
+}
+.circuit-table td.op-face { color: #6ee7b7; }
+.circuit-table td.op-noop { color: #555; font-style: italic; }
+
+/* ── Agent Selectors ───────────────── */
+.agent-selector {
+  border: 1px solid #2a2a2a;
+  border-radius: 8px;
+  padding: 12px 16px;
+  background: #111;
+  text-align: center;
+  min-width: 140px;
+}
+.agent-selector h3 {
+  font-size: 0.75em;
+  font-weight: 500;
+  margin-bottom: 10px;
+}
+.agent-selector.alice h3 { color: #60a5fa; }
+.agent-selector.bob h3   { color: #34d399; }
+.bit-buttons {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+.bit-btn {
+  width: 44px;
+  height: 36px;
+  font-size: 0.85em;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: all 0.12s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bit-btn.selected-alice {
+  background: #1e3a5f !important;
+  border-color: #60a5fa !important;
+  color: #60a5fa !important;
+  font-weight: 700;
+}
+.bit-btn.selected-bob {
+  background: #1a3a2e !important;
+  border-color: #34d399 !important;
+  color: #34d399 !important;
+  font-weight: 700;
+}
+
+/* ── Action Buttons ────────────────── */
+.action-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+}
+.act-btn {
+  padding: 10px 28px;
+  font-size: 0.95em;
+  font-weight: 600;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.act-btn.go {
+  background: #1a2a1a;
+  border: 2px solid #4ade80;
+  color: #4ade80;
+}
+.act-btn.go:hover { background: #1f3a1f; }
+.act-btn.resample {
+  background: #1a1a2e;
+  border: 2px solid #818cf8;
+  color: #818cf8;
+}
+.act-btn.resample:hover { background: #252545; }
+
+/* ── Result display ────────────────── */
+.result-bar {
+  text-align: center;
+  font-size: 0.78em;
+  min-height: 1.8em;
+  margin-bottom: 6px;
+  color: #666;
+}
+.result-bar .op-name { color: #4ade80; font-weight: 600; }
+
+/* ── Controls (collapsible) ────────── */
+.controls-toggle {
+  text-align: center;
+  margin-bottom: 6px;
+}
+.controls-toggle button {
+  font-size: 0.7em;
+  color: #555;
+  background: transparent;
+  border: 1px solid #333;
+  padding: 3px 12px;
+}
+.controls-inner { display: none; }
+.controls-inner.open { display: block; }
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+.ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.ctrl-label {
+  font-size: 0.68em;
+  color: #555;
+  width: 90px;
+  text-align: right;
+  flex-shrink: 0;
+}
+.ctrl-sep { width: 8px; }
+button {
+  font-family: inherit;
+  font-size: 0.8em;
+  padding: 5px 12px;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: #1e1e1e;
+  color: #ccc;
+  cursor: pointer;
+  transition: all 0.12s;
+  white-space: nowrap;
+}
+button:hover { background: #2a2a2a; border-color: #555; color: #fff; }
+button:active { background: #333; transform: scale(0.97); }
+body.animating button { opacity: 0.45; pointer-events: none; }
+button[data-family="physical"]    { border-color: #2d6a4f; }
+button.meta-btn {
+  background: #1a1a2e;
+  border-color: #4a4a6a;
+}
+button.meta-btn:hover { background: #252545; }
+.key-hint {
+  font-size: 0.7em;
+  color: #555;
+  margin-left: 1px;
+}
+
+/* ── History ────────────────────────── */
+#history-bar {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 0.7em;
+  color: #444;
+  min-height: 1.4em;
+}
+#history-bar span { color: #666; }
+#step-counter {
+  font-size: 0.72em;
+  color: #555;
+  margin-top: 4px;
+  text-align: center;
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1>2x2 Cube Environment Visualizer</h1></header>
+
+  <div class="top-row">
+    <div id="view3d"><span id="view3d-hint">drag to orbit</span></div>
+    <div class="right-col">
+      <div class="legend" id="legend"></div>
+      <div class="face-net-wrap"><div class="face-net" id="face-net"></div></div>
+    </div>
+  </div>
+
+  <!-- Agent controls: circuit + selectors + act -->
+  <div class="result-bar" id="result-bar"></div>
+  <div class="agent-panel">
+    <div class="agent-selector alice">
+      <h3>Alice</h3>
+      <div class="bit-buttons" id="alice-bits">
+        <button class="bit-btn selected-alice" data-val="0">A</button>
+        <button class="bit-btn" data-val="1">B</button>
+        <button class="bit-btn" data-val="2">C</button>
+        <button class="bit-btn" data-val="3">D</button>
+      </div>
+    </div>
+
+    <div class="circuit-wrap">
+      <h3>Circuit (episode wiring)</h3>
+      <table class="circuit-table" id="circuit-table">
+        <thead>
+          <tr><th></th><th class="col-header">A</th><th class="col-header">B</th><th class="col-header">C</th><th class="col-header">D</th></tr>
+        </thead>
+        <tbody id="circuit-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="agent-selector bob">
+      <h3>Bob</h3>
+      <div class="bit-buttons" id="bob-bits">
+        <button class="bit-btn selected-bob" data-val="0">A</button>
+        <button class="bit-btn" data-val="1">B</button>
+        <button class="bit-btn" data-val="2">C</button>
+        <button class="bit-btn" data-val="3">D</button>
+      </div>
+    </div>
+
+    <div class="action-buttons">
+      <button class="act-btn go" id="btn-act">Act</button>
+      <button class="act-btn resample" id="btn-resample">Resample</button>
+    </div>
+  </div>
+
+  <!-- Collapsible direct controls -->
+  <div class="controls-toggle">
+    <button id="toggle-direct">Direct Controls</button>
+  </div>
+  <div class="controls-inner" id="controls-inner">
+    <div class="controls" id="controls">
+      <div class="ctrl-row">
+        <span class="ctrl-label">Face turns</span>
+        <button data-op="front+" data-family="physical">F+<span class="key-hint"> F</span></button>
+        <button data-op="front-" data-family="physical">F&minus;<span class="key-hint"> G</span></button>
+        <span class="ctrl-sep"></span>
+        <button data-op="back+"  data-family="physical">B+<span class="key-hint"> B</span></button>
+        <button data-op="back-"  data-family="physical">B&minus;<span class="key-hint"> N</span></button>
+        <span class="ctrl-sep"></span>
+        <button data-op="right+" data-family="physical">R+<span class="key-hint"> R</span></button>
+        <button data-op="right-" data-family="physical">R&minus;<span class="key-hint"> T</span></button>
+        <span class="ctrl-sep"></span>
+        <button data-op="left+"  data-family="physical">L+<span class="key-hint"> J</span></button>
+        <button data-op="left-"  data-family="physical">L&minus;<span class="key-hint"> K</span></button>
+        <span class="ctrl-sep"></span>
+        <button data-op="up+"    data-family="physical">U+<span class="key-hint"> U</span></button>
+        <button data-op="up-"    data-family="physical">U&minus;<span class="key-hint"> I</span></button>
+        <span class="ctrl-sep"></span>
+        <button data-op="down+"  data-family="physical">D+<span class="key-hint"> O</span></button>
+        <button data-op="down-"  data-family="physical">D&minus;<span class="key-hint"> P</span></button>
+      </div>
+      <div class="ctrl-row" style="margin-top: 4px;">
+        <span class="ctrl-label"></span>
+        <button class="meta-btn" id="btn-undo">Undo <span class="key-hint">Z</span></button>
+        <button class="meta-btn" id="btn-reset">Reset <span class="key-hint">X</span></button>
+      </div>
+    </div>
+  </div>
+  <div id="history-bar"></div>
+  <div id="step-counter"></div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ═══════════════════════════════════════════════════════════════════
+   CUBE STATE LOGIC  (port of cube_env Python package)
+   ═══════════════════════════════════════════════════════════════════ */
+
+function posToXyz(p) { return [p & 1, (p >> 1) & 1, (p >> 2) & 1]; }
+function xyzToPos(x, y, z) { return x + 2 * y + 4 * z; }
+
+const FACE_SPECS = {
+  front: { axis: 2, positions: [[6,7],[4,5]] },
+  back:  { axis: 2, positions: [[3,2],[1,0]] },
+  right: { axis: 0, positions: [[7,3],[5,1]] },
+  left:  { axis: 0, positions: [[2,6],[0,4]] },
+  up:    { axis: 1, positions: [[2,3],[6,7]] },
+  down:  { axis: 1, positions: [[4,5],[0,1]] },
+};
+const FACE_ORDER = ['front','back','right','left','up','down'];
+
+class CubeState {
+  constructor(perm, ori, attrs) {
+    this.perm = perm;
+    this.ori = ori;
+    this.attrs = attrs;
+  }
+  static solved() {
+    const perm = [0,1,2,3,4,5,6,7];
+    const ori = Array.from({length:8}, () => [0,1,2]);
+    const attrs = Array.from({length:8}, () =>
+      Array.from({length:3}, () => [
+        Math.floor(Math.random() * NUM_COLORS),
+        Math.floor(Math.random() * NUM_SHAPES),
+      ])
+    );
+    return new CubeState(perm, ori, attrs);
+  }
+  copy() {
+    return new CubeState(
+      [...this.perm],
+      this.ori.map(o => [...o]),
+      this.attrs.map(c => c.map(f => [...f]))
+    );
+  }
+  getFacelet(pos, axis) {
+    const cubie = this.perm[pos];
+    const fi = this.ori[pos][axis];
+    return this.attrs[cubie][fi];
+  }
+  renderFace(name) {
+    const s = FACE_SPECS[name];
+    return s.positions.map(row =>
+      row.map(pos => this.getFacelet(pos, s.axis))
+    );
+  }
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════
+   OPERATORS
+   ═══════════════════════════════════════════════════════════════════ */
+
+function applyOp(state, posMap, oriFn, affected) {
+  const ns = state.copy();
+  const inv = new Int8Array(8).fill(-1);
+  for (const src of affected) inv[posMap[src]] = src;
+  for (const dst of affected) {
+    const src = inv[dst];
+    ns.perm[dst] = state.perm[src];
+    ns.ori[dst] = oriFn(state.ori[src]);
+  }
+  return ns;
+}
+
+function faceMaps(positions, fn) {
+  const m = Int8Array.from({length:8}, (_,i) => i);
+  for (const p of positions) {
+    const [x,y,z] = posToXyz(p);
+    m[p] = xyzToPos(...fn(x,y,z));
+  }
+  return m;
+}
+
+const FP = [4,5,6,7], FPS = new Set(FP);
+const FR_P = faceMaps(FP, (x,y,z) => [y, 1-x, z]);
+const FR_M = faceMaps(FP, (x,y,z) => [1-y, x, z]);
+const FR_O = o => [o[1], o[0], o[2]];
+
+const RP = [1,3,5,7], RPS = new Set(RP);
+const RI_P = faceMaps(RP, (x,y,z) => [x, z, 1-y]);
+const RI_M = faceMaps(RP, (x,y,z) => [x, 1-z, y]);
+const RI_O = o => [o[0], o[2], o[1]];
+
+const UP = [2,3,6,7], UPS = new Set(UP);
+const UP_P = faceMaps(UP, (x,y,z) => [z, y, 1-x]);
+const UP_M = faceMaps(UP, (x,y,z) => [1-z, y, x]);
+const UP_O = o => [o[2], o[1], o[0]];
+
+const BKP = [0,1,2,3], BKPS = new Set(BKP);
+const BK_P = faceMaps(BKP, (x,y,z) => [1-y, x, z]);
+const BK_M = faceMaps(BKP, (x,y,z) => [y, 1-x, z]);
+const BK_O = o => [o[1], o[0], o[2]];
+
+const LFP = [0,2,4,6], LFPS = new Set(LFP);
+const LF_P = faceMaps(LFP, (x,y,z) => [x, 1-z, y]);
+const LF_M = faceMaps(LFP, (x,y,z) => [x, z, 1-y]);
+const LF_O = o => [o[0], o[2], o[1]];
+
+const DNP = [0,1,4,5], DNPS = new Set(DNP);
+const DN_P = faceMaps(DNP, (x,y,z) => [1-z, y, x]);
+const DN_M = faceMaps(DNP, (x,y,z) => [z, y, 1-x]);
+const DN_O = o => [o[2], o[1], o[0]];
+
+const OPERATORS = {
+  'front+': s => applyOp(s, FR_P, FR_O, FPS),
+  'front-': s => applyOp(s, FR_M, FR_O, FPS),
+  'back+':  s => applyOp(s, BK_P, BK_O, BKPS),
+  'back-':  s => applyOp(s, BK_M, BK_O, BKPS),
+  'right+': s => applyOp(s, RI_P, RI_O, RPS),
+  'right-': s => applyOp(s, RI_M, RI_O, RPS),
+  'left+':  s => applyOp(s, LF_P, LF_O, LFPS),
+  'left-':  s => applyOp(s, LF_M, LF_O, LFPS),
+  'up+':    s => applyOp(s, UP_P, UP_O, UPS),
+  'up-':    s => applyOp(s, UP_M, UP_O, UPS),
+  'down+':  s => applyOp(s, DN_P, DN_O, DNPS),
+  'down-':  s => applyOp(s, DN_M, DN_O, DNPS),
+};
+
+const INVERSES = {
+  'front+':'front-','front-':'front+',
+  'back+':'back-','back-':'back+',
+  'right+':'right-','right-':'right+',
+  'left+':'left-','left-':'left+',
+  'up+':'up-','up-':'up+',
+  'down+':'down-','down-':'down+',
+};
+
+const CIRCUIT_OPS = [
+  'front+', 'front-', 'back+', 'back-',
+  'right+', 'right-', 'left+', 'left-',
+  'up+',    'up-',    'down+', 'down-',
+  'noop',   'noop',   'noop',  'noop',
+];
+
+
+/* ═══════════════════════════════════════════════════════════════════
+   CIRCUIT & FACE ASSIGNMENT
+   ═══════════════════════════════════════════════════════════════════ */
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+// Diagonal noop patterns only — binary latent variable per episode
+const NOOP_PATTERNS = [
+  // main diagonal: a == b
+  () => [[0,0],[1,1],[2,2],[3,3]],
+  // anti-diagonal: a + b == 3
+  () => [[0,3],[1,2],[2,1],[3,0]],
+];
+
+function sampleCircuit() {
+  // Pick a random noop pattern
+  const pattern = NOOP_PATTERNS[Math.floor(Math.random() * NOOP_PATTERNS.length)];
+  const noopCells = new Set(pattern().map(([a,b]) => `${a},${b}`));
+
+  // Collect live cells and shuffle face turns into them
+  const faceTurns = CIRCUIT_OPS.filter(op => op !== 'noop');
+  shuffle(faceTurns);
+
+  const table = Array.from({length:4}, () => Array(4).fill('noop'));
+  let fi = 0;
+  for (let a = 0; a < 4; a++) {
+    for (let b = 0; b < 4; b++) {
+      if (!noopCells.has(`${a},${b}`)) {
+        table[a][b] = faceTurns[fi++];
+      }
+    }
+  }
+  return table;
+}
+
+function sampleFaceAssignment() {
+  const faces = shuffle([...FACE_ORDER]);
+  return {
+    alice_goal:  faces[0],
+    alice_extra: faces[1],
+    bob_goal:    faces[2],
+    bob_extra:   faces[3],
+    hidden_1:    faces[4],
+    hidden_2:    faces[5],
+  };
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════
+   ATTRIBUTE VISUALS
+   ═══════════════════════════════════════════════════════════════════ */
+
+const NUM_COLORS = 4, NUM_SHAPES = 4;
+const COLORS = ['#818cf8', '#34d399', '#fb7185', '#fbbf24'];
+const COLOR_NAMES = ['indigo', 'emerald', 'rose', 'amber'];
+const SHAPE_SYM = ['\u25CF', '\u25B2', '\u25A0', '\u25C6'];
+const SHAPE_NAMES = ['circle', 'triangle', 'square', 'diamond'];
+
+function attrIdx(ci, si) { return ci * NUM_SHAPES + si; }
+
+function makeFaceletCanvas(ci, si) {
+  const s = 256, cv = document.createElement('canvas');
+  cv.width = s; cv.height = s;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = COLORS[ci];
+  ctx.fillRect(0, 0, s, s);
+  ctx.strokeStyle = '#0a0a0a';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, s-10, s-10);
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  const cx = s/2, cy = s/2, r = s * 0.2;
+  if (si === 0) {
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.fill();
+  } else if (si === 1) {
+    const h = r * 1.7;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - h/2);
+    ctx.lineTo(cx + r, cy + h/2);
+    ctx.lineTo(cx - r, cy + h/2);
+    ctx.closePath(); ctx.fill();
+  } else if (si === 2) {
+    const half = r * 0.85;
+    ctx.fillRect(cx - half, cy - half, half * 2, half * 2);
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r);
+    ctx.lineTo(cx + r, cy);
+    ctx.lineTo(cx, cy + r);
+    ctx.lineTo(cx - r, cy);
+    ctx.closePath(); ctx.fill();
+  }
+  return cv;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════
+   BUILD LEGEND
+   ═══════════════════════════════════════════════════════════════════ */
+
+{
+  const el = document.getElementById('legend');
+  for (let ci = 0; ci < NUM_COLORS; ci++) {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    const sw = document.createElement('span');
+    sw.className = 'legend-swatch';
+    sw.style.background = COLORS[ci];
+    sw.textContent = '\u25CF';
+    const lbl = document.createElement('span');
+    lbl.textContent = COLOR_NAMES[ci];
+    item.append(sw, lbl);
+    el.append(item);
+  }
+  const sep = document.createElement('span');
+  sep.style.cssText = 'width:1px;height:16px;background:#333;margin:0 4px';
+  el.append(sep);
+  for (let si = 0; si < NUM_SHAPES; si++) {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    const sw = document.createElement('span');
+    sw.className = 'legend-swatch';
+    sw.style.background = '#555';
+    sw.textContent = SHAPE_SYM[si];
+    const lbl = document.createElement('span');
+    lbl.textContent = SHAPE_NAMES[si];
+    item.append(sw, lbl);
+    el.append(item);
+  }
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════
+   BUILD FACE PANELS (cube-net layout)
+   ═══════════════════════════════════════════════════════════════════ */
+
+const panelEls = {};   // faceName -> panel element
+const panelCells = {}; // faceName -> [[cell00,cell01],[cell10,cell11]]
+const panelLabels = {}; // faceName -> label element
+
+{
+  const net = document.getElementById('face-net');
+  for (const fn of FACE_ORDER) {
+    const panel = document.createElement('div');
+    panel.className = `face-panel face-${fn}`;
+
+    const label = document.createElement('div');
+    label.className = 'face-label';
+    label.innerHTML = fn.toUpperCase();
+
+    const grid = document.createElement('div');
+    grid.className = 'face-grid';
+    panelCells[fn] = [];
+    for (let r = 0; r < 2; r++) {
+      panelCells[fn][r] = [];
+      for (let c = 0; c < 2; c++) {
+        const cell = document.createElement('div');
+        cell.className = 'face-cell';
+        grid.append(cell);
+        panelCells[fn][r][c] = cell;
+      }
+    }
+    panel.append(label, grid);
+    net.append(panel);
+    panelEls[fn] = panel;
+    panelLabels[fn] = label;
+  }
+}
+
+function updatePanelVisibility(faceAssign) {
+  // Build reverse map: faceName -> role
+  const faceToRole = {};
+  for (const [role, face] of Object.entries(faceAssign)) {
+    faceToRole[face] = role;
+  }
+
+  for (const fn of FACE_ORDER) {
+    const panel = panelEls[fn];
+    const label = panelLabels[fn];
+    panel.classList.remove('vis-alice', 'vis-bob', 'vis-hidden');
+
+    const role = faceToRole[fn];
+    let tags = fn.toUpperCase() + ' ';
+
+    if (role === 'alice_goal') {
+      panel.classList.add('vis-alice');
+      tags += '<span class="tag alice">Alice goal</span>';
+    } else if (role === 'alice_extra') {
+      panel.classList.add('vis-alice');
+      tags += '<span class="tag alice">Alice</span>';
+    } else if (role === 'bob_goal') {
+      panel.classList.add('vis-bob');
+      tags += '<span class="tag bob">Bob goal</span>';
+    } else if (role === 'bob_extra') {
+      panel.classList.add('vis-bob');
+      tags += '<span class="tag bob">Bob</span>';
+    } else if (role === 'hidden_1' || role === 'hidden_2') {
+      panel.classList.add('vis-hidden');
+      tags += '<span class="tag hidden">Hidden</span>';
+    }
+
+    label.innerHTML = tags;
+  }
+}
+
+function updatePanels(state) {
+  for (const fn of FACE_ORDER) {
+    const grid = state.renderFace(fn);
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 2; c++) {
+        const [ci, si] = grid[r][c];
+        const cell = panelCells[fn][r][c];
+        cell.style.background = COLORS[ci];
+        cell.textContent = SHAPE_SYM[si];
+      }
+    }
+  }
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════
+   CIRCUIT TABLE UI
+   ═══════════════════════════════════════════════════════════════════ */
+
+const circuitCells = []; // [row][col] -> td element
+const ROW_LABELS = ['A', 'B', 'C', 'D'];
+
+{
+  const tbody = document.getElementById('circuit-tbody');
+  for (let a = 0; a < 4; a++) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.className = 'row-header';
+    th.textContent = ROW_LABELS[a];
+    tr.append(th);
+    circuitCells[a] = [];
+    for (let b = 0; b < 4; b++) {
+      const td = document.createElement('td');
+      tr.append(td);
+      circuitCells[a][b] = td;
+    }
+    tbody.append(tr);
+  }
+}
+
+function renderCircuitTable(circuit, highlightA, highlightB) {
+  for (let a = 0; a < 4; a++) {
+    for (let b = 0; b < 4; b++) {
+      const td = circuitCells[a][b];
+      const op = circuit[a][b];
+      td.textContent = op;
+      td.className = '';
+      if (op === 'noop') td.classList.add('op-noop');
+      else td.classList.add('op-face');
+      if (a === highlightA && b === highlightB) {
+        td.classList.add('highlight');
+      }
+    }
+  }
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════
+   AGENT BIT SELECTORS
+   ═══════════════════════════════════════════════════════════════════ */
+
+let aliceBits = 0, bobBits = 0;
+
+function setupSelector(containerId, selectedClass, getSet) {
+  const btns = document.querySelectorAll(`#${containerId} .bit-btn`);
+  btns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      btns.forEach(b => b.classList.remove(selectedClass));
+      btn.classList.add(selectedClass);
+      getSet(parseInt(btn.dataset.val));
+      renderCircuitTable(circuit, aliceBits, bobBits);
+    });
+  });
+}
+
+setupSelector('alice-bits', 'selected-alice', v => { aliceBits = v; });
+setupSelector('bob-bits', 'selected-bob', v => { bobBits = v; });
+
+
+/* ═══════════════════════════════════════════════════════════════════
+   THREE.JS  3D VIEW
+   ═══════════════════════════════════════════════════════════════════ */
+
+const container = document.getElementById('view3d');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x111111);
+
+const cam = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 100);
+cam.position.set(3.2, 2.4, 3.2);
+cam.lookAt(0, 0, 0);
+
+const ren = new THREE.WebGLRenderer({ antialias: true });
+ren.setPixelRatio(window.devicePixelRatio);
+ren.setSize(container.clientWidth, container.clientHeight);
+container.prepend(ren.domElement);
+
+const orbitCtrl = new OrbitControls(cam, ren.domElement);
+orbitCtrl.enableDamping = true;
+orbitCtrl.dampingFactor = 0.12;
+orbitCtrl.minDistance = 2.5;
+orbitCtrl.maxDistance = 10;
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+const dir1 = new THREE.DirectionalLight(0xffffff, 0.7);
+dir1.position.set(3, 4, 2);
+scene.add(dir1);
+const dir2 = new THREE.DirectionalLight(0xffffff, 0.3);
+dir2.position.set(-2, -1, -3);
+scene.add(dir2);
+
+const axes = new THREE.AxesHelper(2.2);
+axes.material.opacity = 0.3;
+axes.material.transparent = true;
+scene.add(axes);
+
+function makeLabel(text, color, pos) {
+  const cv = document.createElement('canvas');
+  cv.width = 64; cv.height = 64;
+  const ctx = cv.getContext('2d');
+  ctx.font = 'bold 48px monospace';
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 32, 32);
+  const tex = new THREE.CanvasTexture(cv);
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.5 });
+  const sp = new THREE.Sprite(mat);
+  sp.position.copy(pos);
+  sp.scale.set(0.35, 0.35, 0.35);
+  scene.add(sp);
+}
+makeLabel('X', '#ff4444', new THREE.Vector3(2.5, 0, 0));
+makeLabel('Y', '#44ff44', new THREE.Vector3(0, 2.5, 0));
+makeLabel('Z', '#4488ff', new THREE.Vector3(0, 0, 2.5));
+
+const faceletMats = [];
+for (let ci = 0; ci < NUM_COLORS; ci++) {
+  for (let si = 0; si < NUM_SHAPES; si++) {
+    const cv = makeFaceletCanvas(ci, si);
+    const tex = new THREE.CanvasTexture(cv);
+    faceletMats.push(new THREE.MeshStandardMaterial({ map: tex }));
+  }
+}
+const innerMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a });
+
+const CUBIE_SIZE = 0.92;
+const geom = new THREE.BoxGeometry(CUBIE_SIZE, CUBIE_SIZE, CUBIE_SIZE);
+const cubieMeshes = [];
+const cubieEdges = [];
+
+for (let pos = 0; pos < 8; pos++) {
+  const [px, py, pz] = posToXyz(pos);
+  const mesh = new THREE.Mesh(geom, [innerMat,innerMat,innerMat,innerMat,innerMat,innerMat]);
+  mesh.position.set(px - 0.5, py - 0.5, pz - 0.5);
+  scene.add(mesh);
+  cubieMeshes.push(mesh);
+
+  const edgeGeo = new THREE.EdgesGeometry(geom);
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x333333 });
+  const edges = new THREE.LineSegments(edgeGeo, edgeMat);
+  edges.position.copy(mesh.position);
+  scene.add(edges);
+  cubieEdges.push(edges);
+}
+
+const FACE_INFO = [
+  [0, 1], [0, 0], [1, 1], [1, 0], [2, 1], [2, 0],
+];
+
+// ── Face highlight outlines on the 3D cube ──
+// Each face gets a glowing rectangle just outside the cube surface.
+const HALF = 0.5 + CUBIE_SIZE / 2;  // 0.96 — outer edge of cube
+const EPS = 0.02;                    // offset so outline floats above surface
+
+const FACE_OUTLINE_SPECS = {
+  //              normal axis  sign   u-axis  v-axis
+  front: { ax: 2, sign:  1, u: 0, v: 1 },
+  back:  { ax: 2, sign: -1, u: 0, v: 1 },
+  right: { ax: 0, sign:  1, u: 2, v: 1 },
+  left:  { ax: 0, sign: -1, u: 2, v: 1 },
+  up:    { ax: 1, sign:  1, u: 0, v: 2 },
+  down:  { ax: 1, sign: -1, u: 0, v: 2 },
+};
+
+const faceOutlines = {};  // faceName -> { line, glow }
+
+for (const [fn, spec] of Object.entries(FACE_OUTLINE_SPECS)) {
+  const pts = [];
+  for (const [su, sv] of [[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]]) {
+    const p = [0, 0, 0];
+    p[spec.ax] = spec.sign * (HALF + EPS);
+    p[spec.u] = su * HALF;
+    p[spec.v] = sv * HALF;
+    pts.push(new THREE.Vector3(...p));
+  }
+  const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+  const lineMat = new THREE.LineBasicMaterial({
+    color: 0x666666,
+    transparent: true,
+    opacity: 0,
+    linewidth: 2,
+  });
+  const line = new THREE.Line(lineGeo, lineMat);
+  scene.add(line);
+
+  // Semi-transparent plane for glow effect
+  const planeGeo = new THREE.PlaneGeometry(HALF * 2, HALF * 2);
+  const planeMat = new THREE.MeshBasicMaterial({
+    color: 0x666666,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const plane = new THREE.Mesh(planeGeo, planeMat);
+  // Position and orient the plane
+  const pos = [0, 0, 0];
+  pos[spec.ax] = spec.sign * (HALF + EPS * 0.5);
+  plane.position.set(...pos);
+  // Rotate plane to face the correct direction
+  if (spec.ax === 0) plane.rotation.y = Math.PI / 2;
+  if (spec.ax === 1) plane.rotation.x = Math.PI / 2;
+  // ax === 2 (front/back) already faces z by default
+  scene.add(plane);
+
+  faceOutlines[fn] = { line, glow: plane };
+}
+
+const ROLE_COLORS = {
+  alice_goal:  0x60a5fa,
+  bob_goal:    0x34d399,
+};
+
+function updateFaceOutlines(faceAssign) {
+  // Hide all first
+  for (const { line, glow } of Object.values(faceOutlines)) {
+    line.material.opacity = 0;
+    glow.material.opacity = 0;
+  }
+  // Show goal faces with outline + glow
+  for (const role of ['alice_goal', 'bob_goal']) {
+    const face = faceAssign[role];
+    if (face && faceOutlines[face]) {
+      const { line, glow } = faceOutlines[face];
+      line.material.color.setHex(ROLE_COLORS[role]);
+      line.material.opacity = 0.9;
+      glow.material.color.setHex(ROLE_COLORS[role]);
+      glow.material.opacity = 0.08;
+    }
+  }
+}
+
+function update3D(state) {
+  for (let pos = 0; pos < 8; pos++) {
+    const [px, py, pz] = posToXyz(pos);
+    const coords = [px, py, pz];
+    const cubie = state.perm[pos];
+    const ori = state.ori[pos];
+    const mats = [];
+    for (const [axis, outVal] of FACE_INFO) {
+      if (coords[axis] === outVal) {
+        const fi = ori[axis];
+        const [cb, sb] = state.attrs[cubie][fi];
+        mats.push(faceletMats[attrIdx(cb, sb)]);
+      } else {
+        mats.push(innerMat);
+      }
+    }
+    cubieMeshes[pos].material = mats;
+  }
+}
+
+function onResize() {
+  const w = container.clientWidth, h = container.clientHeight;
+  cam.aspect = w / h;
+  cam.updateProjectionMatrix();
+  ren.setSize(w, h);
+}
+new ResizeObserver(onResize).observe(container);
+
+function animate() {
+  requestAnimationFrame(animate);
+  orbitCtrl.update();
+  ren.render(scene, cam);
+}
+animate();
+
+
+/* ═══════════════════════════════════════════════════════════════════
+   ANIMATION PARAMETERS
+   ═══════════════════════════════════════════════════════════════════ */
+
+const HP = Math.PI / 2;
+const ANIM_PARAMS = {
+  'front+': { axis: [0,0,1], angle: -HP, positions: [4,5,6,7] },
+  'front-': { axis: [0,0,1], angle:  HP, positions: [4,5,6,7] },
+  'back+':  { axis: [0,0,1], angle:  HP, positions: [0,1,2,3] },
+  'back-':  { axis: [0,0,1], angle: -HP, positions: [0,1,2,3] },
+  'right+': { axis: [1,0,0], angle: -HP, positions: [1,3,5,7] },
+  'right-': { axis: [1,0,0], angle:  HP, positions: [1,3,5,7] },
+  'left+':  { axis: [1,0,0], angle:  HP, positions: [0,2,4,6] },
+  'left-':  { axis: [1,0,0], angle: -HP, positions: [0,2,4,6] },
+  'up+':    { axis: [0,1,0], angle:  HP, positions: [2,3,6,7] },
+  'up-':    { axis: [0,1,0], angle: -HP, positions: [2,3,6,7] },
+  'down+':  { axis: [0,1,0], angle: -HP, positions: [0,1,4,5] },
+  'down-':  { axis: [0,1,0], angle:  HP, positions: [0,1,4,5] },
+};
+
+const ANIM_DURATION = 300;
+
+
+/* ═══════════════════════════════════════════════════════════════════
+   APP STATE & CONTROLS
+   ═══════════════════════════════════════════════════════════════════ */
+
+let state = CubeState.solved();
+let circuit = sampleCircuit();
+let faceAssign = sampleFaceAssignment();
+let history = [];
+let animating = false;
+
+function updateHUD() {
+  document.getElementById('step-counter').textContent = `steps: ${history.length}`;
+  const hbar = document.getElementById('history-bar');
+  if (history.length === 0) {
+    hbar.innerHTML = '<span>no operations yet</span>';
+  } else {
+    const show = history.slice(-12);
+    const prefix = history.length > 12 ? '... ' : '';
+    hbar.innerHTML = prefix + show.map(h =>
+      `<span>${h}</span>`
+    ).join(' \u2192 ');
+  }
+}
+
+function refreshAll() {
+  update3D(state);
+  updatePanels(state);
+  updatePanelVisibility(faceAssign);
+  updateFaceOutlines(faceAssign);
+  renderCircuitTable(circuit, aliceBits, bobBits);
+  updateHUD();
+}
+
+function setAnimating(v) {
+  animating = v;
+  document.body.classList.toggle('animating', v);
+}
+
+function ease(t) {
+  return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+}
+
+function animatePhysical(opName, pushHistory) {
+  const p = ANIM_PARAMS[opName];
+  setAnimating(true);
+
+  const pivot = new THREE.Group();
+  scene.add(pivot);
+  for (const pos of p.positions) {
+    pivot.add(cubieMeshes[pos]);
+    pivot.add(cubieEdges[pos]);
+  }
+
+  const axisVec = new THREE.Vector3(...p.axis);
+  const t0 = performance.now();
+
+  function tick(now) {
+    const t = Math.min((now - t0) / ANIM_DURATION, 1);
+    pivot.setRotationFromAxisAngle(axisVec, p.angle * ease(t));
+
+    if (t < 1) { requestAnimationFrame(tick); return; }
+
+    for (const pos of p.positions) {
+      scene.add(cubieMeshes[pos]);
+      scene.add(cubieEdges[pos]);
+    }
+    scene.remove(pivot);
+
+    for (let i = 0; i < 8; i++) {
+      const [px, py, pz] = posToXyz(i);
+      cubieMeshes[i].position.set(px - 0.5, py - 0.5, pz - 0.5);
+      cubieMeshes[i].rotation.set(0, 0, 0);
+      cubieEdges[i].position.set(px - 0.5, py - 0.5, pz - 0.5);
+      cubieEdges[i].rotation.set(0, 0, 0);
+    }
+
+    state = OPERATORS[opName](state);
+    if (pushHistory) { history.push(opName); }
+    refreshAll();
+    setAnimating(false);
+  }
+
+  requestAnimationFrame(tick);
+}
+
+function executeOp(opName, pushHistory) {
+  if (animating) return;
+  animatePhysical(opName, pushHistory);
+}
+
+function doOp(name)  { executeOp(name, true); }
+
+function doUndo() {
+  if (animating || history.length === 0) return;
+  const last = history.pop();
+  executeOp(INVERSES[last], false);
+}
+
+function doReset() {
+  if (animating) return;
+  state = CubeState.solved();
+  history = [];
+  refreshAll();
+}
+
+function doResample() {
+  if (animating) return;
+  state = CubeState.solved();
+  circuit = sampleCircuit();
+  faceAssign = sampleFaceAssignment();
+  history = [];
+  document.getElementById('result-bar').innerHTML = '';
+  refreshAll();
+}
+
+function doAct() {
+  if (animating) return;
+  const op = circuit[aliceBits][bobBits];
+  document.getElementById('result-bar').innerHTML =
+    `Alice\u2009=\u2009${ROW_LABELS[aliceBits]}  Bob\u2009=\u2009${ROW_LABELS[bobBits]} ` +
+    `\u2192 <span class="op-name">${op}</span>`;
+  if (op === 'noop') {
+    history.push('noop');
+    updateHUD();
+  } else {
+    doOp(op);
+  }
+}
+
+// ── Button handlers
+document.querySelectorAll('[data-op]').forEach(btn => {
+  btn.addEventListener('click', () => doOp(btn.dataset.op));
+});
+document.getElementById('btn-undo').addEventListener('click', doUndo);
+document.getElementById('btn-reset').addEventListener('click', doReset);
+document.getElementById('btn-act').addEventListener('click', doAct);
+document.getElementById('btn-resample').addEventListener('click', doResample);
+document.getElementById('toggle-direct').addEventListener('click', () => {
+  document.getElementById('controls-inner').classList.toggle('open');
+});
+
+// ── Keyboard shortcuts
+const KEY_MAP = {
+  'f': 'front+',  'g': 'front-',
+  'b': 'back+',   'n': 'back-',
+  'r': 'right+',  't': 'right-',
+  'j': 'left+',   'k': 'left-',
+  'u': 'up+',     'i': 'up-',
+  'o': 'down+',   'p': 'down-',
+};
+
+document.addEventListener('keydown', (ev) => {
+  if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const k = ev.key.toLowerCase();
+  if (k in KEY_MAP) { doOp(KEY_MAP[k]); return; }
+  if (k === 'z') { doUndo(); return; }
+  if (k === 'x') { doReset(); return; }
+  if (k === 'enter' || k === ' ') { ev.preventDefault(); doAct(); return; }
+});
+
+// ── Initial render
+refreshAll();
+</script>
+</body>
+</html>

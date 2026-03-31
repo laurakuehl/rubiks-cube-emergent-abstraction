@@ -1,0 +1,1332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cube Game</title>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  background: #0c0c0c;
+  color: #d4d4d4;
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+#app {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 16px 20px;
+}
+
+/* ── Screen switching ─────────────── */
+#screen-setup, #screen-game, #screen-result { display: none; }
+#app[data-screen="setup"]  #screen-setup  { display: flex; }
+#app[data-screen="game"]   #screen-game   { display: flex; }
+#app[data-screen="result"] #screen-result { display: flex; }
+
+/* ── SETUP SCREEN ─────────────────── */
+#screen-setup {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 88vh;
+  gap: 28px;
+}
+.setup-title {
+  font-size: 2.4em;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #e4e4e4;
+  text-align: center;
+}
+.setup-subtitle {
+  font-size: 0.85em;
+  color: #666;
+  text-align: center;
+  margin-top: -16px;
+}
+.setup-players {
+  display: flex;
+  gap: 32px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.setup-player {
+  border: 2px solid #2a2a2a;
+  border-radius: 12px;
+  padding: 24px 32px;
+  background: #111;
+  text-align: center;
+  min-width: 200px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.setup-player.alice { border-color: #2a3a5a; }
+.setup-player.alice:hover { border-color: #60a5fa; box-shadow: 0 0 20px rgba(96,165,250,0.1); }
+.setup-player.bob { border-color: #1a3a2e; }
+.setup-player.bob:hover { border-color: #34d399; box-shadow: 0 0 20px rgba(52,211,153,0.1); }
+.setup-player h3 {
+  font-size: 1.1em;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.setup-player.alice h3 { color: #60a5fa; }
+.setup-player.bob h3 { color: #34d399; }
+.setup-player .sub-label {
+  font-size: 0.72em;
+  color: #555;
+  margin-bottom: 14px;
+}
+.face-count-btns {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+.fc-btn {
+  width: 52px;
+  height: 44px;
+  font-size: 1.1em;
+  font-weight: 600;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.12s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1e1e1e;
+  border: 2px solid #3a3a3a;
+  color: #888;
+  font-family: inherit;
+}
+.fc-btn:hover { background: #2a2a2a; border-color: #555; color: #fff; }
+.fc-btn.sel-alice { background: #1e3a5f; border-color: #60a5fa; color: #60a5fa; }
+.fc-btn.sel-bob { background: #1a3a2e; border-color: #34d399; color: #34d399; }
+.setup-validation {
+  font-size: 0.78em;
+  text-align: center;
+  min-height: 1.6em;
+  transition: color 0.2s;
+}
+.setup-validation.ok { color: #4ade80; }
+.setup-validation.err { color: #fb7185; }
+.setup-options {
+  display: flex;
+  gap: 24px;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.setup-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.setup-opt label {
+  font-size: 0.75em;
+  color: #666;
+}
+.setup-opt select {
+  font-family: inherit;
+  font-size: 0.8em;
+  padding: 5px 10px;
+  border: 1px solid #3a3a3a;
+  border-radius: 4px;
+  background: #1e1e1e;
+  color: #ccc;
+  cursor: pointer;
+}
+.btn-start {
+  padding: 16px 56px;
+  font-size: 1.15em;
+  font-weight: 700;
+  font-family: inherit;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+  background: #1a2a1a;
+  border: 2px solid #4ade80;
+  color: #4ade80;
+  letter-spacing: 0.08em;
+}
+.btn-start:hover { background: #1f3a1f; box-shadow: 0 0 24px rgba(74,222,128,0.15); }
+.btn-start:disabled { opacity: 0.3; pointer-events: none; }
+
+/* ── GAME SCREEN ──────────────────── */
+#screen-game {
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+
+/* Step / status bar */
+.game-status {
+  text-align: center;
+  margin-bottom: 16px;
+  width: 100%;
+}
+.step-display {
+  font-size: 0.9em;
+  color: #888;
+  font-weight: 500;
+}
+.step-display .current { color: #e4e4e4; font-weight: 700; }
+
+/* Split screen */
+.split-screen {
+  display: flex;
+  gap: 0;
+  width: 100%;
+  min-height: 420px;
+}
+.player-half {
+  flex: 1;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  position: relative;
+}
+.player-half.alice {
+  border-right: 1px solid #1a1a1a;
+  background: linear-gradient(135deg, rgba(96,165,250,0.03) 0%, transparent 60%);
+}
+.player-half.bob {
+  border-left: 1px solid #1a1a1a;
+  background: linear-gradient(225deg, rgba(52,211,153,0.03) 0%, transparent 60%);
+}
+.player-name {
+  font-size: 1em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.player-half.alice .player-name { color: #60a5fa; }
+.player-half.bob .player-name { color: #34d399; }
+
+/* Face observation cards */
+.obs-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.obs-card {
+  border: 2px solid #2a2a2a;
+  border-radius: 8px;
+  padding: 10px 14px;
+  background: #111;
+  text-align: center;
+  width: fit-content;
+}
+.player-half.alice .obs-card.is-goal { border-color: #3b6cb8; box-shadow: 0 0 12px rgba(96,165,250,0.1); }
+.player-half.bob .obs-card.is-goal { border-color: #26936a; box-shadow: 0 0 12px rgba(52,211,153,0.1); }
+.obs-card-label {
+  font-size: 0.65em;
+  color: #666;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.obs-card-label .goal-tag {
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  margin-left: 4px;
+}
+.player-half.alice .goal-tag { background: rgba(96,165,250,0.2); color: #60a5fa; }
+.player-half.bob .goal-tag { background: rgba(52,211,153,0.2); color: #34d399; }
+.obs-grid {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.obs-cell {
+  width: 48px;
+  height: 48px;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  color: rgba(255,255,255,0.88);
+  transition: background 0.2s;
+}
+
+/* Goal target */
+.goal-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.goal-label {
+  font-size: 0.68em;
+  color: #555;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.goal-grid {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+}
+.goal-cell {
+  width: 36px;
+  height: 36px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  color: rgba(255,255,255,0.88);
+}
+.goal-status {
+  font-size: 0.72em;
+  min-height: 1.2em;
+}
+.goal-status.done { color: #4ade80; font-weight: 600; }
+.goal-status.pending { color: #555; }
+
+/* Arrow between current and goal */
+.goal-arrow {
+  font-size: 1.2em;
+  color: #333;
+  margin: 2px 0;
+}
+
+/* Action buttons */
+.action-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+}
+.action-label {
+  font-size: 0.68em;
+  color: #555;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.action-btns {
+  display: flex;
+  gap: 8px;
+}
+.act-choice {
+  width: 52px;
+  height: 44px;
+  font-size: 1em;
+  font-weight: 600;
+  font-family: inherit;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.12s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1e1e1e;
+  border: 2px solid #3a3a3a;
+  color: #888;
+}
+.act-choice:hover { background: #2a2a2a; border-color: #555; color: #fff; }
+.act-choice.locked-alice {
+  background: #1e3a5f;
+  border-color: #60a5fa;
+  color: #60a5fa;
+  box-shadow: 0 0 10px rgba(96,165,250,0.2);
+}
+.act-choice.locked-bob {
+  background: #1a3a2e;
+  border-color: #34d399;
+  color: #34d399;
+  box-shadow: 0 0 10px rgba(52,211,153,0.2);
+}
+.act-choice.disabled { opacity: 0.2; pointer-events: none; }
+.lock-status {
+  font-size: 0.68em;
+  min-height: 1.6em;
+  color: #555;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lock-status.locked { color: #4ade80; }
+.unlock-btn {
+  font-family: inherit;
+  font-size: 0.9em;
+  padding: 2px 8px;
+  border: 1px solid #555;
+  border-radius: 3px;
+  background: transparent;
+  color: #777;
+  cursor: pointer;
+}
+.unlock-btn:hover { color: #fff; border-color: #888; }
+
+/* Center execute area */
+.execute-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 10px;
+  width: 100%;
+}
+.execute-btn {
+  padding: 14px 48px;
+  font-size: 1.05em;
+  font-weight: 700;
+  font-family: inherit;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+  background: #1a2a1a;
+  border: 2px solid #4ade80;
+  color: #4ade80;
+  letter-spacing: 0.06em;
+}
+.execute-btn:hover:not(:disabled) { background: #1f3a1f; box-shadow: 0 0 20px rgba(74,222,128,0.15); }
+.execute-btn:disabled { opacity: 0.2; pointer-events: none; }
+.last-result {
+  font-size: 0.78em;
+  color: #666;
+  min-height: 1.4em;
+}
+.last-result .noop { color: #fb7185; }
+.last-result .shift { color: #4ade80; }
+
+/* History bar */
+.history-bar {
+  text-align: center;
+  font-size: 0.7em;
+  color: #444;
+  min-height: 1.4em;
+  margin-bottom: 4px;
+}
+.history-bar span { color: #666; }
+
+/* Legend */
+.legend-bar {
+  display: flex;
+  justify-content: center;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.64em;
+  color: #555;
+}
+.legend-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: rgba(255,255,255,0.9);
+  border: 1px solid #333;
+}
+
+/* ── RESULT SCREEN ─────────────────── */
+#screen-result {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 88vh;
+  gap: 20px;
+}
+.result-icon {
+  font-size: 4em;
+  line-height: 1;
+}
+.result-title {
+  font-size: 2em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.result-title.win { color: #4ade80; }
+.result-title.lose { color: #fb7185; }
+.result-detail {
+  font-size: 0.85em;
+  color: #888;
+  text-align: center;
+}
+.result-circuit {
+  border: 1px solid #2a2a2a;
+  border-radius: 8px;
+  padding: 16px 20px;
+  background: #111;
+  text-align: center;
+}
+.result-circuit h4 {
+  font-size: 0.78em;
+  color: #666;
+  margin-bottom: 10px;
+  font-weight: 500;
+}
+.circuit-table {
+  border-collapse: collapse;
+  font-size: 0.72em;
+  margin: 0 auto;
+}
+.circuit-table th {
+  padding: 4px 8px;
+  color: #555;
+  font-weight: 500;
+}
+.circuit-table td {
+  padding: 5px 8px;
+  text-align: center;
+  border: 1px solid #222;
+  border-radius: 3px;
+  color: #999;
+  white-space: nowrap;
+}
+.circuit-table td.op-face { color: #6ee7b7; }
+.circuit-table td.op-noop { color: #555; font-style: italic; }
+.circuit-table td.op-used { background: #1a2a1a; color: #4ade80; border-color: #4ade80; font-weight: 600; }
+.result-history {
+  font-size: 0.72em;
+  color: #666;
+  text-align: center;
+  max-width: 500px;
+}
+.result-buttons {
+  display: flex;
+  gap: 16px;
+}
+.result-btn {
+  padding: 12px 32px;
+  font-size: 0.95em;
+  font-weight: 600;
+  font-family: inherit;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.result-btn.again {
+  background: #1a1a2e;
+  border: 2px solid #818cf8;
+  color: #818cf8;
+}
+.result-btn.again:hover { background: #252545; }
+.result-btn.rematch {
+  background: #1a2a1a;
+  border: 2px solid #4ade80;
+  color: #4ade80;
+}
+.result-btn.rematch:hover { background: #1f3a1f; }
+
+/* ── Transition flash on execute ──── */
+@keyframes flash-shift {
+  0% { background: rgba(74,222,128,0.08); }
+  100% { background: transparent; }
+}
+@keyframes flash-noop {
+  0% { background: rgba(251,113,133,0.08); }
+  100% { background: transparent; }
+}
+.split-screen.flash-shift { animation: flash-shift 0.6s ease-out; }
+.split-screen.flash-noop { animation: flash-noop 0.6s ease-out; }
+</style>
+</head>
+<body>
+<div id="app" data-screen="setup">
+
+  <!-- ===== SETUP SCREEN ===== -->
+  <div id="screen-setup">
+    <div class="setup-title">CUBE GAME</div>
+    <div class="setup-subtitle">A cooperative puzzle for two players</div>
+    <div class="setup-players">
+      <div class="setup-player alice">
+        <h3>Alice</h3>
+        <div class="sub-label">Visible faces</div>
+        <div class="face-count-btns" id="alice-fc">
+          <button class="fc-btn" data-val="1">1</button>
+          <button class="fc-btn sel-alice" data-val="2">2</button>
+          <button class="fc-btn" data-val="3">3</button>
+        </div>
+      </div>
+      <div class="setup-player bob">
+        <h3>Bob</h3>
+        <div class="sub-label">Visible faces</div>
+        <div class="face-count-btns" id="bob-fc">
+          <button class="fc-btn" data-val="1">1</button>
+          <button class="fc-btn sel-bob" data-val="2">2</button>
+          <button class="fc-btn" data-val="3">3</button>
+        </div>
+      </div>
+    </div>
+    <div class="setup-validation" id="setup-validation"></div>
+    <div class="setup-options">
+      <div class="setup-opt">
+        <label>Scramble depth</label>
+        <select id="opt-scramble">
+          <option value="3">3 (easy)</option>
+          <option value="5" selected>5 (medium)</option>
+          <option value="8">8 (hard)</option>
+          <option value="12">12 (expert)</option>
+        </select>
+      </div>
+      <div class="setup-opt">
+        <label>Max steps</label>
+        <select id="opt-steps">
+          <option value="6">6</option>
+          <option value="8" selected>8</option>
+          <option value="10">10</option>
+          <option value="12">12</option>
+          <option value="0">Unlimited</option>
+        </select>
+      </div>
+    </div>
+    <button class="btn-start" id="btn-start">START GAME</button>
+  </div>
+
+  <!-- ===== GAME SCREEN ===== -->
+  <div id="screen-game">
+    <div class="game-status">
+      <span class="step-display" id="step-display"></span>
+    </div>
+
+    <div class="legend-bar" id="legend-bar"></div>
+
+    <div class="split-screen" id="split-screen">
+      <!-- Alice's half -->
+      <div class="player-half alice" id="half-alice">
+        <div class="player-name">Alice</div>
+        <div class="obs-section" id="obs-alice"></div>
+        <div class="action-section">
+          <div class="action-label">Your action</div>
+          <div class="action-btns" id="alice-actions"></div>
+          <div class="lock-status" id="alice-lock"></div>
+        </div>
+      </div>
+
+      <!-- Bob's half -->
+      <div class="player-half bob" id="half-bob">
+        <div class="player-name">Bob</div>
+        <div class="obs-section" id="obs-bob"></div>
+        <div class="action-section">
+          <div class="action-label">Your action</div>
+          <div class="action-btns" id="bob-actions"></div>
+          <div class="lock-status" id="bob-lock"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="execute-area">
+      <button class="execute-btn" id="btn-execute" disabled>EXECUTE</button>
+      <div class="last-result" id="last-result"></div>
+    </div>
+
+    <div class="history-bar" id="history-bar"></div>
+  </div>
+
+  <!-- ===== RESULT SCREEN ===== -->
+  <div id="screen-result">
+    <div class="result-icon" id="result-icon"></div>
+    <div class="result-title" id="result-title"></div>
+    <div class="result-detail" id="result-detail"></div>
+    <div class="result-circuit" id="result-circuit">
+      <h4>Hidden Circuit (revealed)</h4>
+      <table class="circuit-table" id="result-circuit-table"></table>
+    </div>
+    <div class="result-history" id="result-history"></div>
+    <div class="result-buttons">
+      <button class="result-btn again" id="btn-again">SETUP</button>
+      <button class="result-btn rematch" id="btn-rematch">REMATCH</button>
+    </div>
+  </div>
+
+</div>
+
+<script type="module">
+
+/* ═══════════════════════════════════════════════════════════════════
+   CUBE STATE LOGIC
+   ═══════════════════════════════════════════════════════════════════ */
+
+function posToXyz(p) { return [p & 1, (p >> 1) & 1, (p >> 2) & 1]; }
+function xyzToPos(x, y, z) { return x + 2 * y + 4 * z; }
+
+const FACE_SPECS = {
+  front: { axis: 2, positions: [[6,7],[4,5]] },
+  back:  { axis: 2, positions: [[3,2],[1,0]] },
+  right: { axis: 0, positions: [[7,3],[5,1]] },
+  left:  { axis: 0, positions: [[2,6],[0,4]] },
+  up:    { axis: 1, positions: [[2,3],[6,7]] },
+  down:  { axis: 1, positions: [[4,5],[0,1]] },
+};
+const FACE_ORDER = ['front','back','right','left','up','down'];
+const NUM_COLORS = 4, NUM_SHAPES = 4;
+
+class CubeState {
+  constructor(perm, ori, attrs) {
+    this.perm = perm;
+    this.ori = ori;
+    this.attrs = attrs;
+  }
+  static solved() {
+    const perm = [0,1,2,3,4,5,6,7];
+    const ori = Array.from({length:8}, () => [0,1,2]);
+    const attrs = Array.from({length:8}, () =>
+      Array.from({length:3}, () => [
+        Math.floor(Math.random() * NUM_COLORS),
+        Math.floor(Math.random() * NUM_SHAPES),
+      ])
+    );
+    return new CubeState(perm, ori, attrs);
+  }
+  copy() {
+    return new CubeState(
+      [...this.perm],
+      this.ori.map(o => [...o]),
+      this.attrs.map(c => c.map(f => [...f]))
+    );
+  }
+  getFacelet(pos, axis) {
+    const cubie = this.perm[pos];
+    const fi = this.ori[pos][axis];
+    return this.attrs[cubie][fi];
+  }
+  renderFace(name) {
+    const s = FACE_SPECS[name];
+    return s.positions.map(row =>
+      row.map(pos => this.getFacelet(pos, s.axis))
+    );
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   OPERATORS
+   ═══════════════════════════════════════════════════════════════════ */
+
+function applyOp(state, posMap, oriFn, affected) {
+  const ns = state.copy();
+  const inv = new Int8Array(8).fill(-1);
+  for (const src of affected) inv[posMap[src]] = src;
+  for (const dst of affected) {
+    const src = inv[dst];
+    ns.perm[dst] = state.perm[src];
+    ns.ori[dst] = oriFn(state.ori[src]);
+  }
+  return ns;
+}
+
+function faceMaps(positions, fn) {
+  const m = Int8Array.from({length:8}, (_,i) => i);
+  for (const p of positions) {
+    const [x,y,z] = posToXyz(p);
+    m[p] = xyzToPos(...fn(x,y,z));
+  }
+  return m;
+}
+
+const FP = [4,5,6,7], FPS = new Set(FP);
+const FR_P = faceMaps(FP, (x,y,z) => [y, 1-x, z]);
+const FR_M = faceMaps(FP, (x,y,z) => [1-y, x, z]);
+const FR_O = o => [o[1], o[0], o[2]];
+
+const RP = [1,3,5,7], RPS = new Set(RP);
+const RI_P = faceMaps(RP, (x,y,z) => [x, z, 1-y]);
+const RI_M = faceMaps(RP, (x,y,z) => [x, 1-z, y]);
+const RI_O = o => [o[0], o[2], o[1]];
+
+const UP_ = [2,3,6,7], UPS = new Set(UP_);
+const UP_P = faceMaps(UP_, (x,y,z) => [z, y, 1-x]);
+const UP_M = faceMaps(UP_, (x,y,z) => [1-z, y, x]);
+const UP_O = o => [o[2], o[1], o[0]];
+
+const BKP = [0,1,2,3], BKPS = new Set(BKP);
+const BK_P = faceMaps(BKP, (x,y,z) => [1-y, x, z]);
+const BK_M = faceMaps(BKP, (x,y,z) => [y, 1-x, z]);
+const BK_O = o => [o[1], o[0], o[2]];
+
+const LFP = [0,2,4,6], LFPS = new Set(LFP);
+const LF_P = faceMaps(LFP, (x,y,z) => [x, 1-z, y]);
+const LF_M = faceMaps(LFP, (x,y,z) => [x, z, 1-y]);
+const LF_O = o => [o[0], o[2], o[1]];
+
+const DNP = [0,1,4,5], DNPS = new Set(DNP);
+const DN_P = faceMaps(DNP, (x,y,z) => [1-z, y, x]);
+const DN_M = faceMaps(DNP, (x,y,z) => [z, y, 1-x]);
+const DN_O = o => [o[2], o[1], o[0]];
+
+const OPERATORS = {
+  'front+': s => applyOp(s, FR_P, FR_O, FPS),
+  'front-': s => applyOp(s, FR_M, FR_O, FPS),
+  'back+':  s => applyOp(s, BK_P, BK_O, BKPS),
+  'back-':  s => applyOp(s, BK_M, BK_O, BKPS),
+  'right+': s => applyOp(s, RI_P, RI_O, RPS),
+  'right-': s => applyOp(s, RI_M, RI_O, RPS),
+  'left+':  s => applyOp(s, LF_P, LF_O, LFPS),
+  'left-':  s => applyOp(s, LF_M, LF_O, LFPS),
+  'up+':    s => applyOp(s, UP_P, UP_O, UPS),
+  'up-':    s => applyOp(s, UP_M, UP_O, UPS),
+  'down+':  s => applyOp(s, DN_P, DN_O, DNPS),
+  'down-':  s => applyOp(s, DN_M, DN_O, DNPS),
+};
+
+const CIRCUIT_OPS = [
+  'front+', 'front-', 'back+', 'back-',
+  'right+', 'right-', 'left+', 'left-',
+  'up+',    'up-',    'down+', 'down-',
+  'noop',   'noop',   'noop',  'noop',
+];
+
+/* ═══════════════════════════════════════════════════════════════════
+   CIRCUIT & FACE ASSIGNMENT & GOALS
+   ═══════════════════════════════════════════════════════════════════ */
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+const NOOP_PATTERNS = [
+  () => [[0,0],[1,1],[2,2],[3,3]],
+  () => [[0,3],[1,2],[2,1],[3,0]],
+];
+
+function sampleCircuit() {
+  const pattern = NOOP_PATTERNS[Math.floor(Math.random() * NOOP_PATTERNS.length)];
+  const noopCells = new Set(pattern().map(([a,b]) => `${a},${b}`));
+  const faceTurns = CIRCUIT_OPS.filter(op => op !== 'noop');
+  shuffle(faceTurns);
+  const table = Array.from({length:4}, () => Array(4).fill('noop'));
+  let fi = 0;
+  for (let a = 0; a < 4; a++)
+    for (let b = 0; b < 4; b++)
+      if (!noopCells.has(`${a},${b}`))
+        table[a][b] = faceTurns[fi++];
+  return table;
+}
+
+function sampleFaceAssignment(aliceCount, bobCount) {
+  const faces = shuffle([...FACE_ORDER]);
+  const alice = faces.slice(0, aliceCount);
+  const bob = faces.slice(aliceCount, aliceCount + bobCount);
+  const hidden = faces.slice(aliceCount + bobCount);
+  return { alice, bob, hidden, aliceGoal: alice[0], bobGoal: bob[0] };
+}
+
+function sampleGoals(initialState, faceAssign, scrambleDepth) {
+  const faceTurnOps = CIRCUIT_OPS.filter(op => op !== 'noop');
+  let target = initialState.copy();
+  for (let i = 0; i < scrambleDepth; i++) {
+    const op = faceTurnOps[Math.floor(Math.random() * faceTurnOps.length)];
+    target = OPERATORS[op](target);
+  }
+  return {
+    goalA: target.renderFace(faceAssign.aliceGoal),
+    goalB: target.renderFace(faceAssign.bobGoal),
+  };
+}
+
+function facesMatch(a, b) {
+  for (let r = 0; r < 2; r++)
+    for (let c = 0; c < 2; c++)
+      if (a[r][c][0] !== b[r][c][0] || a[r][c][1] !== b[r][c][1]) return false;
+  return true;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   ATTRIBUTE VISUALS
+   ═══════════════════════════════════════════════════════════════════ */
+
+const COLORS = ['#818cf8', '#34d399', '#fb7185', '#fbbf24'];
+const COLOR_NAMES = ['indigo', 'emerald', 'rose', 'amber'];
+const SHAPE_SYM = ['\u25CF', '\u25B2', '\u25A0', '\u25C6'];
+const SHAPE_NAMES = ['circle', 'triangle', 'square', 'diamond'];
+
+/* ═══════════════════════════════════════════════════════════════════
+   BUILD LEGEND
+   ═══════════════════════════════════════════════════════════════════ */
+
+{
+  const el = document.getElementById('legend-bar');
+  for (let ci = 0; ci < NUM_COLORS; ci++) {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    const sw = document.createElement('span');
+    sw.className = 'legend-swatch';
+    sw.style.background = COLORS[ci];
+    sw.textContent = '\u25CF';
+    const lbl = document.createElement('span');
+    lbl.textContent = COLOR_NAMES[ci];
+    item.append(sw, lbl);
+    el.append(item);
+  }
+  const sep = document.createElement('span');
+  sep.style.cssText = 'width:1px;height:14px;background:#333;margin:0 4px';
+  el.append(sep);
+  for (let si = 0; si < NUM_SHAPES; si++) {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    const sw = document.createElement('span');
+    sw.className = 'legend-swatch';
+    sw.style.background = '#555';
+    sw.textContent = SHAPE_SYM[si];
+    const lbl = document.createElement('span');
+    lbl.textContent = SHAPE_NAMES[si];
+    item.append(sw, lbl);
+    el.append(item);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   BUILD ACTION BUTTONS
+   ═══════════════════════════════════════════════════════════════════ */
+
+const ACTION_LABELS = ['A', 'B', 'C', 'D'];
+
+for (const who of ['alice', 'bob']) {
+  const container = document.getElementById(`${who}-actions`);
+  for (let i = 0; i < 4; i++) {
+    const btn = document.createElement('button');
+    btn.className = 'act-choice';
+    btn.dataset.val = i;
+    btn.dataset.who = who;
+    btn.textContent = ACTION_LABELS[i];
+    container.append(btn);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   GAME STATE
+   ═══════════════════════════════════════════════════════════════════ */
+
+const GAME = {
+  phase: 'setup',
+  aliceFaceCount: 2,
+  bobFaceCount: 2,
+  scrambleDepth: 5,
+  maxSteps: 8,
+  cubeState: null,
+  circuit: null,
+  faceAssign: null,
+  goalA: null,
+  goalB: null,
+  history: [],
+  usedCells: [],
+  stepCount: 0,
+  aliceAction: null,
+  bobAction: null,
+};
+
+/* ═══════════════════════════════════════════════════════════════════
+   RENDERING — PLAYER OBSERVATION PANELS
+   ═══════════════════════════════════════════════════════════════════ */
+
+// Stored references for fast updates
+const obsCells = { alice: {}, bob: {} };   // { faceName: [[cell,...],..] }
+const goalCells = { alice: [], bob: [] };
+const goalStatusEls = { alice: null, bob: null };
+
+function buildPlayerObs(who) {
+  const section = document.getElementById(`obs-${who}`);
+  section.innerHTML = '';
+  obsCells[who] = {};
+
+  const fa = GAME.faceAssign;
+  const faces = who === 'alice' ? fa.alice : fa.bob;
+  const goalFace = who === 'alice' ? fa.aliceGoal : fa.bobGoal;
+  const goal = who === 'alice' ? GAME.goalA : GAME.goalB;
+
+  let faceIdx = 0;
+  for (const faceName of faces) {
+    faceIdx++;
+    const isGoal = faceName === goalFace;
+
+    // Current observation card
+    const card = document.createElement('div');
+    card.className = 'obs-card' + (isGoal ? ' is-goal' : '');
+    const label = document.createElement('div');
+    label.className = 'obs-card-label';
+    label.innerHTML = (isGoal
+      ? `<span class="goal-tag">GOAL FACE</span>`
+      : `Face ${faceIdx}`);
+    const grid = document.createElement('div');
+    grid.className = 'obs-grid';
+    obsCells[who][faceName] = [];
+    for (let r = 0; r < 2; r++) {
+      obsCells[who][faceName][r] = [];
+      for (let c = 0; c < 2; c++) {
+        const cell = document.createElement('div');
+        cell.className = 'obs-cell';
+        grid.append(cell);
+        obsCells[who][faceName][r][c] = cell;
+      }
+    }
+    card.append(label, grid);
+    section.append(card);
+
+    // If goal face, show arrow + target + status
+    if (isGoal) {
+      const arrow = document.createElement('div');
+      arrow.className = 'goal-arrow';
+      arrow.textContent = '\u25BC';
+      section.append(arrow);
+
+      const goalSec = document.createElement('div');
+      goalSec.className = 'goal-section';
+      const gLabel = document.createElement('div');
+      gLabel.className = 'goal-label';
+      gLabel.textContent = 'Target';
+      const gGrid = document.createElement('div');
+      gGrid.className = 'goal-grid';
+      goalCells[who] = [];
+      for (let r = 0; r < 2; r++) {
+        goalCells[who][r] = [];
+        for (let c = 0; c < 2; c++) {
+          const cell = document.createElement('div');
+          cell.className = 'goal-cell';
+          const [ci, si] = goal[r][c];
+          cell.style.background = COLORS[ci];
+          cell.textContent = SHAPE_SYM[si];
+          gGrid.append(cell);
+          goalCells[who][r][c] = cell;
+        }
+      }
+      const status = document.createElement('div');
+      status.className = 'goal-status pending';
+      goalStatusEls[who] = status;
+      goalSec.append(gLabel, gGrid, status);
+      section.append(goalSec);
+    }
+  }
+}
+
+function updateObs() {
+  if (!GAME.cubeState) return;
+
+  for (const who of ['alice', 'bob']) {
+    const faces = who === 'alice' ? GAME.faceAssign.alice : GAME.faceAssign.bob;
+    for (const faceName of faces) {
+      const grid = GAME.cubeState.renderFace(faceName);
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 2; c++) {
+          const [ci, si] = grid[r][c];
+          const cell = obsCells[who][faceName][r][c];
+          cell.style.background = COLORS[ci];
+          cell.textContent = SHAPE_SYM[si];
+        }
+      }
+    }
+  }
+}
+
+function updateGoalChecks() {
+  if (!GAME.cubeState || !GAME.faceAssign) return;
+  for (const who of ['alice', 'bob']) {
+    const goalFace = who === 'alice' ? GAME.faceAssign.aliceGoal : GAME.faceAssign.bobGoal;
+    const goal = who === 'alice' ? GAME.goalA : GAME.goalB;
+    const cur = GAME.cubeState.renderFace(goalFace);
+    const done = facesMatch(cur, goal);
+    const el = goalStatusEls[who];
+    if (el) {
+      el.textContent = done ? 'Reached!' : 'Not yet...';
+      el.className = 'goal-status ' + (done ? 'done' : 'pending');
+    }
+  }
+}
+
+function updateStepDisplay() {
+  const el = document.getElementById('step-display');
+  if (GAME.maxSteps > 0) {
+    el.innerHTML = `Step <span class="current">${GAME.stepCount}</span> / ${GAME.maxSteps}`;
+  } else {
+    el.innerHTML = `Step <span class="current">${GAME.stepCount}</span>`;
+  }
+}
+
+function updateHistory() {
+  const hbar = document.getElementById('history-bar');
+  if (GAME.history.length === 0) {
+    hbar.innerHTML = '<span>no actions yet</span>';
+  } else {
+    const show = GAME.history.slice(-10);
+    const prefix = GAME.history.length > 10 ? '... ' : '';
+    hbar.innerHTML = prefix + show.map(h =>
+      `<span>${ACTION_LABELS[h[0]]}+${ACTION_LABELS[h[1]]}</span>`
+    ).join(' \u2192 ');
+  }
+}
+
+function refreshAll() {
+  updateObs();
+  updateGoalChecks();
+  updateStepDisplay();
+  updateHistory();
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   SETUP SCREEN
+   ═══════════════════════════════════════════════════════════════════ */
+
+function setupFaceCountSelector(containerId, selClass, getSet) {
+  const btns = document.querySelectorAll(`#${containerId} .fc-btn`);
+  btns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      btns.forEach(b => b.classList.remove(selClass));
+      btn.classList.add(selClass);
+      getSet(parseInt(btn.dataset.val));
+      validateSetup();
+    });
+  });
+}
+
+setupFaceCountSelector('alice-fc', 'sel-alice', v => { GAME.aliceFaceCount = v; });
+setupFaceCountSelector('bob-fc', 'sel-bob', v => { GAME.bobFaceCount = v; });
+
+function validateSetup() {
+  const total = GAME.aliceFaceCount + GAME.bobFaceCount;
+  const el = document.getElementById('setup-validation');
+  const btn = document.getElementById('btn-start');
+  if (total > 6) {
+    el.textContent = `Total ${total} faces exceeds 6 available`;
+    el.className = 'setup-validation err';
+    btn.disabled = true;
+  } else {
+    el.textContent = `${total} of 6 faces assigned \u00B7 ${6 - total} hidden`;
+    el.className = 'setup-validation ok';
+    btn.disabled = false;
+  }
+}
+validateSetup();
+
+/* ═══════════════════════════════════════════════════════════════════
+   GAME LOGIC
+   ═══════════════════════════════════════════════════════════════════ */
+
+function showScreen(name) {
+  document.getElementById('app').dataset.screen = name;
+  GAME.phase = name;
+}
+
+function startGame() {
+  GAME.scrambleDepth = parseInt(document.getElementById('opt-scramble').value);
+  GAME.maxSteps = parseInt(document.getElementById('opt-steps').value);
+
+  GAME.cubeState = CubeState.solved();
+  GAME.circuit = sampleCircuit();
+  GAME.faceAssign = sampleFaceAssignment(GAME.aliceFaceCount, GAME.bobFaceCount);
+
+  const { goalA, goalB } = sampleGoals(GAME.cubeState, GAME.faceAssign, GAME.scrambleDepth);
+  GAME.goalA = goalA;
+  GAME.goalB = goalB;
+
+  GAME.history = [];
+  GAME.usedCells = [];
+  GAME.stepCount = 0;
+  GAME.aliceAction = null;
+  GAME.bobAction = null;
+
+  // Build observation panels
+  buildPlayerObs('alice');
+  buildPlayerObs('bob');
+
+  resetActions();
+  document.getElementById('last-result').textContent = '';
+  document.getElementById('split-screen').className = 'split-screen';
+  showScreen('game');
+  refreshAll();
+}
+
+function resetActions() {
+  GAME.aliceAction = null;
+  GAME.bobAction = null;
+
+  for (const who of ['alice', 'bob']) {
+    const btns = document.querySelectorAll(`#${who}-actions .act-choice`);
+    btns.forEach(b => {
+      b.classList.remove('locked-alice', 'locked-bob', 'disabled');
+    });
+    document.getElementById(`${who}-lock`).textContent = '';
+    document.getElementById(`${who}-lock`).className = 'lock-status';
+  }
+
+  document.getElementById('btn-execute').disabled = true;
+}
+
+function lockAction(who, val) {
+  if (who === 'alice' && GAME.aliceAction !== null) return;
+  if (who === 'bob' && GAME.bobAction !== null) return;
+
+  if (who === 'alice') GAME.aliceAction = val;
+  else GAME.bobAction = val;
+
+  const btns = document.querySelectorAll(`#${who}-actions .act-choice`);
+  btns.forEach(b => {
+    if (parseInt(b.dataset.val) === val) {
+      b.classList.add(`locked-${who}`);
+    } else {
+      b.classList.add('disabled');
+    }
+  });
+
+  const lockEl = document.getElementById(`${who}-lock`);
+  lockEl.innerHTML = `Locked: ${ACTION_LABELS[val]} <button class="unlock-btn" data-who="${who}">change</button>`;
+  lockEl.className = 'lock-status locked';
+
+  lockEl.querySelector('.unlock-btn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    unlockAction(who);
+  });
+
+  checkExecuteReady();
+}
+
+function unlockAction(who) {
+  if (who === 'alice') GAME.aliceAction = null;
+  else GAME.bobAction = null;
+
+  const btns = document.querySelectorAll(`#${who}-actions .act-choice`);
+  btns.forEach(b => b.classList.remove(`locked-${who}`, 'disabled'));
+
+  document.getElementById(`${who}-lock`).textContent = '';
+  document.getElementById(`${who}-lock`).className = 'lock-status';
+  document.getElementById('btn-execute').disabled = true;
+}
+
+function checkExecuteReady() {
+  document.getElementById('btn-execute').disabled =
+    !(GAME.aliceAction !== null && GAME.bobAction !== null);
+}
+
+function executeStep() {
+  if (GAME.aliceAction === null || GAME.bobAction === null) return;
+
+  const a = GAME.aliceAction;
+  const b = GAME.bobAction;
+  const op = GAME.circuit[a][b];
+
+  GAME.stepCount++;
+  GAME.history.push([a, b]);
+  GAME.usedCells.push([a, b]);
+
+  const resultEl = document.getElementById('last-result');
+  const splitEl = document.getElementById('split-screen');
+
+  if (op === 'noop') {
+    resultEl.innerHTML = '<span class="noop">Nothing happened...</span>';
+    splitEl.className = 'split-screen flash-noop';
+  } else {
+    GAME.cubeState = OPERATORS[op](GAME.cubeState);
+    resultEl.innerHTML = '<span class="shift">The cube shifts...</span>';
+    splitEl.className = 'split-screen flash-shift';
+  }
+
+  refreshAll();
+
+  // Check win/lose after a brief pause
+  const curA = GAME.cubeState.renderFace(GAME.faceAssign.aliceGoal);
+  const curB = GAME.cubeState.renderFace(GAME.faceAssign.bobGoal);
+  const aDone = facesMatch(curA, GAME.goalA);
+  const bDone = facesMatch(curB, GAME.goalB);
+
+  if (aDone && bDone) {
+    setTimeout(() => showResult('win', aDone, bDone), 800);
+  } else if (GAME.maxSteps > 0 && GAME.stepCount >= GAME.maxSteps) {
+    setTimeout(() => showResult('lose', aDone, bDone), 800);
+  } else {
+    resetActions();
+  }
+}
+
+function showResult(outcome, aDone, bDone) {
+  const iconEl = document.getElementById('result-icon');
+  const titleEl = document.getElementById('result-title');
+  const detailEl = document.getElementById('result-detail');
+
+  if (outcome === 'win') {
+    iconEl.textContent = '\u2713';
+    iconEl.style.color = '#4ade80';
+    titleEl.textContent = 'YOU WIN!';
+    titleEl.className = 'result-title win';
+    detailEl.textContent = `Both goals reached in ${GAME.stepCount} step${GAME.stepCount !== 1 ? 's' : ''}.`;
+  } else {
+    iconEl.textContent = '\u2717';
+    iconEl.style.color = '#fb7185';
+    titleEl.textContent = 'OUT OF STEPS';
+    titleEl.className = 'result-title lose';
+    const parts = [];
+    parts.push(aDone ? "Alice's goal: reached" : "Alice's goal: NOT reached");
+    parts.push(bDone ? "Bob's goal: reached" : "Bob's goal: NOT reached");
+    detailEl.textContent = parts.join(' \u00B7 ');
+  }
+
+  // Render circuit reveal
+  const table = document.getElementById('result-circuit-table');
+  table.innerHTML = '';
+  const usedSet = new Set(GAME.usedCells.map(([a,b]) => `${a},${b}`));
+
+  const headerRow = document.createElement('tr');
+  headerRow.innerHTML = '<th></th>' + ACTION_LABELS.map(l =>
+    `<th style="color:#60a5fa">${l}</th>`).join('');
+  table.append(headerRow);
+
+  for (let a = 0; a < 4; a++) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<th style="text-align:right;padding-right:8px;color:#34d399">${ACTION_LABELS[a]}</th>`;
+    for (let b = 0; b < 4; b++) {
+      const op = GAME.circuit[a][b];
+      const td = document.createElement('td');
+      td.textContent = op;
+      if (usedSet.has(`${a},${b}`)) td.className = 'op-used';
+      else if (op === 'noop') td.className = 'op-noop';
+      else td.className = 'op-face';
+      tr.append(td);
+    }
+    table.append(tr);
+  }
+
+  // History
+  const histEl = document.getElementById('result-history');
+  if (GAME.history.length > 0) {
+    histEl.textContent = 'Moves: ' + GAME.history.map(([a,b]) =>
+      `${ACTION_LABELS[a]}+${ACTION_LABELS[b]}`).join(' \u2192 ');
+  } else {
+    histEl.textContent = '';
+  }
+
+  showScreen('result');
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   EVENT LISTENERS
+   ═══════════════════════════════════════════════════════════════════ */
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('.act-choice');
+  if (btn && GAME.phase === 'game') {
+    lockAction(btn.dataset.who, parseInt(btn.dataset.val));
+  }
+});
+
+document.getElementById('btn-execute').addEventListener('click', executeStep);
+document.getElementById('btn-start').addEventListener('click', startGame);
+document.getElementById('btn-again').addEventListener('click', () => showScreen('setup'));
+document.getElementById('btn-rematch').addEventListener('click', startGame);
+
+document.addEventListener('keydown', (ev) => {
+  if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (GAME.phase === 'game' && (ev.key === 'Enter' || ev.key === ' ')) {
+    ev.preventDefault();
+    executeStep();
+  }
+});
+
+</script>
+</body>
+</html>

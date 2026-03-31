@@ -1,0 +1,8 @@
+.DS_Store
+
+project_proposal/*.aux
+project_proposal/*.fdb_latexmk
+project_proposal/*.fls
+project_proposal/*.log
+project_proposal/*.out
+project_proposal/*.synctex.gz
